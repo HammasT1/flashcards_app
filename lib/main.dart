@@ -8,6 +8,7 @@ import 'card_editor_sheet.dart';
 import 'flashcard.dart';
 import 'flashcard_view.dart';
 import 'manage_cards_page.dart';
+import 'quiz_page.dart';
 import 'dart:math';
 
 void main() => runApp(const FlashcardApp());
@@ -289,6 +290,17 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     );
   }
 
+  Future<void> _openQuiz() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => QuizPage(cards: _cards, isDarkMode: _isDarkMode),
+      ),
+    );
+    // Quiz answers update each card's review count and accuracy.
+    if (mounted) setState(() {});
+  }
+
   Future<void> _openManageCards() async {
     await Navigator.push(
       context,
@@ -405,6 +417,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               setState(() => _isDarkMode = !_isDarkMode);
             },
             icon: Icon(_isDarkMode ? Icons.light_mode : Icons.dark_mode),
+          ),
+          IconButton(
+            tooltip: "Quiz",
+            onPressed: _openQuiz,
+            icon: const Icon(Icons.quiz_outlined),
           ),
           IconButton(
             tooltip: "Manage Cards",
