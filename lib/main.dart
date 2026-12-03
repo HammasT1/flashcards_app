@@ -4,15 +4,17 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:confetti/confetti.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'achievements.dart';
 import 'achievements_page.dart';
 import 'card_editor_sheet.dart';
 import 'challenge_page.dart';
 import 'flashcard.dart';
-import 'flashcard_view.dart';
 import 'manage_cards_page.dart';
 import 'quiz_page.dart';
 import 'stats_page.dart';
+import 'ui/card_deck.dart';
+import 'ui/effects.dart';
 import 'dart:math';
 
 void main() => runApp(const FlashcardApp());
@@ -28,6 +30,17 @@ class FlashcardApp extends StatelessWidget {
         colorSchemeSeed: Colors.indigo,
         useMaterial3: true,
         textTheme: GoogleFonts.outfitTextTheme(),
+        // Fade + zoom + slide between all pages.
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: {
+            TargetPlatform.android: SmoothPageTransitionsBuilder(),
+            TargetPlatform.iOS: SmoothPageTransitionsBuilder(),
+            TargetPlatform.linux: SmoothPageTransitionsBuilder(),
+            TargetPlatform.macOS: SmoothPageTransitionsBuilder(),
+            TargetPlatform.windows: SmoothPageTransitionsBuilder(),
+            TargetPlatform.fuchsia: SmoothPageTransitionsBuilder(),
+          },
+        ),
       ),
       home: const HomePage(),
     );
@@ -69,8 +82,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   int _score = 0;
   int _attempts = 0;
   late ConfettiController _confettiController;
-  double _swipeOffset = 0.0;
-  bool _isSwipingRight = false;
+  final GlobalKey<CardDeckState> _deckKey = GlobalKey<CardDeckState>();
+  final TextEditingController _searchController = TextEditingController();
+
+  /// True while the "correct" throw animation runs, so a double tap can't
+  /// record two answers for one card.
+  bool _answering = false;
 
   // New features
   bool _isDarkMode = false;
@@ -81,7 +98,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   final AchievementTracker _achievements = AchievementTracker();
   String _searchQuery = '';
   List<Flashcard> _displayedCards = [];
-  late AnimationController _swipeAnimationController;
 
   @override
   void initState() {
@@ -89,17 +105,13 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     _confettiController = ConfettiController(
       duration: const Duration(seconds: 3),
     );
-    _swipeAnimationController = AnimationController(
-      duration: const Duration(milliseconds: 300),
-      vsync: this,
-    );
     _displayedCards = List.from(_cards);
   }
 
   @override
   void dispose() {
     _confettiController.dispose();
-    _swipeAnimationController.dispose();
+    _searchController.dispose();
     super.dispose();
   }
 
@@ -145,7 +157,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           ? _currentIndex + 1
           : 0;
       _showFront = true;
-      _swipeOffset = 0.0;
     });
   }
 
@@ -157,7 +168,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           ? _currentIndex - 1
           : _displayedCards.length - 1;
       _showFront = true;
-      _swipeOffset = 0.0;
     });
   }
 
@@ -179,28 +189,43 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     });
   }
 
-  void _markCorrect() {
+  /// Records a correct answer, throws the card away with a green glow and
+  /// moves to the next one.
+  Future<void> _markCorrect() async {
+    final card = _currentCard;
+    if (card == null || _answering) return;
+    _answering = true;
     HapticFeedback.mediumImpact();
     setState(() {
-      _displayedCards[_currentIndex].recordReview(true);
+      card.recordReview(true);
       _score++;
       _attempts++;
       _currentStreak++;
       if (_currentStreak > _bestStreak) {
         _bestStreak = _currentStreak;
       }
-      _nextCard();
     });
+    await _deckKey.currentState?.throwCard(
+      toLeft: true,
+      glow: Colors.greenAccent,
+    );
+    _answering = false;
+    if (!mounted) return;
+    _nextCard();
     _checkAchievements();
   }
 
+  /// Records a wrong answer; the card shakes with a red glow and stays.
   void _markIncorrect() {
+    final card = _currentCard;
+    if (card == null || _answering) return;
     HapticFeedback.heavyImpact();
     setState(() {
-      _displayedCards[_currentIndex].recordReview(false);
+      card.recordReview(false);
       _attempts++;
       _currentStreak = 0;
     });
+    _deckKey.currentState?.shake();
     _checkAchievements();
   }
 
@@ -470,48 +495,60 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final dark = _isDarkMode;
+    final fg = dark ? Colors.white : const Color(0xFF1B1D2A);
+    final card = _currentCard;
+    final hasCards = _displayedCards.isNotEmpty;
+
     return Scaffold(
-      extendBody: true,
-      floatingActionButton: FloatingActionButton(
-        tooltip: 'Add card',
-        onPressed: _addCard,
-        child: const Icon(Icons.add),
-      ),
-      backgroundColor: _isDarkMode ? Colors.grey[900] : Colors.grey[50],
+      extendBodyBehindAppBar: true,
+      backgroundColor: dark ? const Color(0xFF070A18) : const Color(0xFFF4F6FF),
       appBar: AppBar(
-        title: Text(
-          "Flashcards",
-          style: TextStyle(color: _isDarkMode ? Colors.white : Colors.black87),
-        ),
+        backgroundColor: Colors.transparent,
         elevation: 0,
-        backgroundColor: _isDarkMode ? Colors.grey[900] : Colors.white,
+        scrolledUnderElevation: 0,
         surfaceTintColor: Colors.transparent,
-        iconTheme: IconThemeData(
-          color: _isDarkMode ? Colors.white : Colors.black87,
+        foregroundColor: fg,
+        titleSpacing: 20,
+        title: GradientText(
+          'Flashcards',
+          style: GoogleFonts.outfit(
+            fontSize: 26,
+            fontWeight: FontWeight.w800,
+            letterSpacing: -0.5,
+          ),
+          colors: dark
+              ? const [Color(0xFF9FA8FF), Color(0xFFFF8AD8)]
+              : const [Color(0xFF3D5AFE), Color(0xFFD500F9)],
         ),
         actions: [
           IconButton(
+            visualDensity: VisualDensity.compact,
             tooltip: "Quiz",
             onPressed: _openQuiz,
             icon: const Icon(Icons.quiz_outlined),
           ),
           IconButton(
+            visualDensity: VisualDensity.compact,
             tooltip: "Challenge",
             onPressed: _openChallenge,
             icon: const Icon(Icons.timer_outlined),
           ),
           IconButton(
+            visualDensity: VisualDensity.compact,
             tooltip: "Manage Cards",
             onPressed: _openManageCards,
             icon: const Icon(Icons.library_books_outlined),
           ),
           IconButton(
+            visualDensity: VisualDensity.compact,
             tooltip: "Stats",
             onPressed: _openStats,
             icon: const Icon(Icons.insights),
           ),
           PopupMenuButton<String>(
             tooltip: "More",
+            iconColor: fg,
             onSelected: (value) {
               switch (value) {
                 case 'dark':
@@ -551,467 +588,132 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               ),
             ],
           ),
+          const SizedBox(width: 4),
         ],
       ),
       body: Stack(
         children: [
-          // Background gradients and shapes
-          Positioned.fill(
-            child: IgnorePointer(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: _isDarkMode
-                      ? const LinearGradient(
-                          colors: [Color(0xFF0C0F1A), Color(0xFF131A2C)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                        )
-                      : const LinearGradient(
-                          colors: [Color(0xFFF7F9FF), Color(0xFFFFFFFF)],
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
+          Positioned.fill(child: AuroraBackground(dark: dark)),
+          // With extendBodyBehindAppBar, SafeArea already includes the app
+          // bar's height.
+          SafeArea(
+            child: Padding(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  // Stats
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                    child: Row(
+                      children: [
+                        _statChip(
+                          icon: Icons.local_fire_department_rounded,
+                          label: 'Streak',
+                          value: _currentStreak,
+                          colors: const [Color(0xFFFF9A44), Color(0xFFFF3D54)],
                         ),
-                ),
+                        const SizedBox(width: 10),
+                        _statChip(
+                          icon: Icons.star_rounded,
+                          label: 'Best',
+                          value: _bestStreak,
+                          colors: const [Color(0xFFFFD54F), Color(0xFFFF8F00)],
+                        ),
+                        const SizedBox(width: 10),
+                        _statChip(
+                          icon: Icons.verified_rounded,
+                          label: 'Score',
+                          value: _attempts > 0
+                              ? (_score * 100 / _attempts).round()
+                              : 0,
+                          suffix: '%',
+                          colors: const [Color(0xFF00E0B0), Color(0xFF00A86B)],
+                        ),
+                      ],
+                    ),
+                  ).animate().fadeIn(duration: 400.ms).slideY(begin: -0.4),
+                  const SizedBox(height: 12),
+                  // Search
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: GlassPanel(
+                      dark: dark,
+                      radius: 18,
+                      padding: EdgeInsets.zero,
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: _filterCards,
+                        style: TextStyle(color: fg),
+                        decoration: InputDecoration(
+                          hintText: 'Search cards...',
+                          hintStyle: TextStyle(
+                            color: fg.withValues(alpha: 0.45),
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            color: fg.withValues(alpha: 0.6),
+                          ),
+                          suffixIcon: _searchQuery.isNotEmpty
+                              ? IconButton(
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    color: fg.withValues(alpha: 0.6),
+                                  ),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    _filterCards('');
+                                  },
+                                )
+                              : null,
+                          border: InputBorder.none,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 14,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ).animate().fadeIn(delay: 80.ms, duration: 400.ms),
+                  const SizedBox(height: 12),
+                  _buildProgress(fg),
+                  // The deck
+                  Expanded(
+                    child: hasCards
+                        ? CardDeck(
+                            key: _deckKey,
+                            cards: _displayedCards,
+                            index: _currentIndex,
+                            showFront: _showFront,
+                            isDark: dark,
+                            onFlip: _flipCard,
+                            onSwipeLeft: _nextCard,
+                            onSwipeRight: _previousCard,
+                          )
+                        : _buildEmptyDeck(fg),
+                  ),
+                  if (card != null) _buildRatingRow(card, fg),
+                  const SizedBox(height: 10),
+                  _buildToolbar(fg),
+                  const SizedBox(height: 12),
+                  _buildAnswerRow(),
+                  const SizedBox(height: 12),
+                ],
               ),
             ),
           ),
-          if (!_isDarkMode) ...[
-            Positioned(
-              top: -120,
-              left: -80,
-              child: _buildBlob(220, Colors.indigo.withOpacity(0.18)),
-            ),
-            Positioned(
-              bottom: -130,
-              right: -60,
-              child: _buildBlob(260, Colors.deepOrange.withOpacity(0.16)),
-            ),
-          ] else ...[
-            Positioned(
-              top: -110,
-              left: -60,
-              child: _buildBlob(200, Colors.blueAccent.withOpacity(0.22)),
-            ),
-            Positioned(
-              bottom: -140,
-              right: -80,
-              child: _buildBlob(240, Colors.purpleAccent.withOpacity(0.18)),
-            ),
-          ],
-          // Main content
-          Center(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Streak and Stats - make responsive
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                      children: [
-                        _buildStatCard(
-                          icon: Icons.local_fire_department,
-                          label: 'Streak',
-                          value: '$_currentStreak',
-                          color: Colors.orange,
-                        ),
-                        const SizedBox(width: 12),
-                        _buildStatCard(
-                          icon: Icons.star,
-                          label: 'Best Streak',
-                          value: '$_bestStreak',
-                          color: Colors.amber,
-                        ),
-                        const SizedBox(width: 12),
-                        _buildStatCard(
-                          icon: Icons.check_circle,
-                          label: 'Score',
-                          value: _attempts > 0
-                              ? '${((_score / _attempts) * 100).toStringAsFixed(0)}%'
-                              : '0%',
-                          color: Colors.green,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                // Search Bar
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: TextField(
-                    onChanged: _filterCards,
-                    style: TextStyle(
-                      color: _isDarkMode ? Colors.white : Colors.black87,
-                    ),
-                    decoration: InputDecoration(
-                      hintText: 'Search cards...',
-                      hintStyle: TextStyle(
-                        color: _isDarkMode ? Colors.white54 : Colors.black54,
-                      ),
-                      prefixIcon: Icon(
-                        Icons.search,
-                        color: _isDarkMode ? Colors.white70 : Colors.black54,
-                      ),
-                      suffixIcon: _searchQuery.isNotEmpty
-                          ? IconButton(
-                              icon: Icon(
-                                Icons.clear,
-                                color: _isDarkMode
-                                    ? Colors.white70
-                                    : Colors.black54,
-                              ),
-                              onPressed: () => _filterCards(''),
-                            )
-                          : null,
-                      filled: true,
-                      fillColor: _isDarkMode ? Colors.grey[800] : Colors.white,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: _isDarkMode
-                              ? Colors.grey[700]!
-                              : Colors.grey[300]!,
-                        ),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: _isDarkMode
-                              ? Colors.grey[700]!
-                              : Colors.grey[300]!,
-                        ),
-                      ),
-                      focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(
-                          color: _isDarkMode ? Colors.indigo : Colors.indigo,
-                          width: 2,
-                        ),
-                      ),
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                // Progress indicator
-                _buildProgress(),
-                const SizedBox(height: 16),
-                // The Card Display with swipe animation
-                GestureDetector(
-                  onHorizontalDragUpdate: (details) {
-                    setState(() {
-                      _swipeOffset = details.delta.dx;
-                      _isSwipingRight = _swipeOffset > 0;
-                    });
-                  },
-                  onHorizontalDragEnd: (details) {
-                    if (_swipeOffset.abs() > 100) {
-                      if (_isSwipingRight) {
-                        _previousCard();
-                      } else {
-                        _nextCard();
-                      }
-                    }
-                    setState(() => _swipeOffset = 0);
-                  },
-                  onTap: _flipCard,
-                  child: Transform.translate(
-                    offset: Offset(_swipeOffset * 0.3, 0),
-                    child: Opacity(
-                      opacity: 1 - (_swipeOffset.abs() / 500),
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 500),
-                        transitionBuilder:
-                            (Widget child, Animation<double> animation) {
-                              final rotate = Tween(
-                                begin: 3.14159265,
-                                end: 0.0,
-                              ).animate(animation);
-                              return AnimatedBuilder(
-                                animation: rotate,
-                                child: child,
-                                builder: (context, child) {
-                                  final isUnder =
-                                      (ValueKey(_showFront) != child?.key);
-                                  final tilt =
-                                      (animation.value - 0.5).abs() * 0.003;
-                                  final value = isUnder
-                                      ? min(rotate.value, 1.5707963)
-                                      : rotate.value;
-                                  return Transform(
-                                    transform: Matrix4.rotationY(value)
-                                      ..setEntry(3, 0, tilt),
-                                    alignment: Alignment.center,
-                                    child: child,
-                                  );
-                                },
-                              );
-                            },
-                        child: _displayedCards.isEmpty
-                            ? SizedBox(
-                                height: 220,
-                                child: Center(
-                                  child: Text(
-                                    _cards.isEmpty
-                                        ? 'No cards yet — tap + to add one'
-                                        : 'No cards found',
-                                    style: GoogleFonts.outfit(
-                                      fontSize: 18,
-                                      color: _isDarkMode
-                                          ? Colors.white70
-                                          : Colors.black54,
-                                    ),
-                                  ),
-                                ),
-                              )
-                            : FlashcardView(
-                                key: ValueKey(_showFront),
-                                text: _showFront
-                                    ? _displayedCards[_currentIndex].question
-                                    : _displayedCards[_currentIndex].answer,
-                                isFront: _showFront,
-                                category:
-                                    _displayedCards[_currentIndex].category,
-                                accentColor:
-                                    _displayedCards[_currentIndex].accentColor,
-                                reviewCount: _displayedCards[_currentIndex]
-                                    .reviewCount
-                                    .toDouble(),
-                                accuracy: _displayedCards[_currentIndex]
-                                    .getAccuracy(),
-                              ),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                // Difficulty and Rating
-                if (_displayedCards.isNotEmpty)
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16),
-                      child: Row(
-                        children: [
-                          Text(
-                            'Difficulty: ${_getDifficultyEmoji(_displayedCards[_currentIndex].difficulty)}',
-                            style: GoogleFonts.inter(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          // Rating stars
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: List.generate(
-                              5,
-                              (index) => SizedBox(
-                                width: 32,
-                                height: 32,
-                                child: IconButton(
-                                  padding: EdgeInsets.zero,
-                                  onPressed: () =>
-                                      _rateCard((index + 1).toDouble()),
-                                  icon: Icon(
-                                    index <
-                                            _displayedCards[_currentIndex]
-                                                .userRating
-                                        ? Icons.star
-                                        : Icons.star_outline,
-                                    color: Colors.amber,
-                                  ),
-                                  iconSize: 18,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                const SizedBox(height: 12),
-                // Action Buttons - responsive
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: _displayedCards.isEmpty ? null : _nextCard,
-                          icon: const Icon(Icons.skip_next_rounded, size: 16),
-                          label: const Text(
-                            "Next",
-                            style: TextStyle(fontSize: 11),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        FilledButton.tonalIcon(
-                          onPressed: _shuffleCards,
-                          icon: const Icon(Icons.shuffle, size: 16),
-                          label: const Text(
-                            "Shuffle",
-                            style: TextStyle(fontSize: 11),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        OutlinedButton.icon(
-                          onPressed: _displayedCards.isEmpty
-                              ? null
-                              : () {
-                                  _toggleFavorite();
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        _currentCard?.isFavorite == true
-                                            ? 'Added to favorites ❤️'
-                                            : 'Removed from favorites',
-                                      ),
-                                      duration: const Duration(seconds: 1),
-                                    ),
-                                  );
-                                },
-                          icon: Icon(
-                            _currentCard?.isFavorite == true
-                                ? Icons.favorite
-                                : Icons.favorite_outline,
-                            color: Colors.red,
-                            size: 16,
-                          ),
-                          label: const Text(
-                            "Favorite",
-                            style: TextStyle(fontSize: 11),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          onPressed: _resetStats,
-                          icon: const Icon(Icons.refresh, size: 16),
-                          label: const Text(
-                            "Reset",
-                            style: TextStyle(fontSize: 11),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          onPressed: _displayedCards.isEmpty
-                              ? null
-                              : _editCurrentCard,
-                          icon: const Icon(Icons.edit_outlined, size: 16),
-                          label: const Text(
-                            "Edit",
-                            style: TextStyle(fontSize: 11),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        OutlinedButton.icon(
-                          onPressed: _displayedCards.isEmpty
-                              ? null
-                              : _deleteCurrentCard,
-                          icon: const Icon(
-                            Icons.delete_outline,
-                            size: 16,
-                            color: Colors.red,
-                          ),
-                          label: const Text(
-                            "Delete",
-                            style: TextStyle(fontSize: 11),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                // Correct/Incorrect buttons
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.green.shade400,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: _displayedCards.isEmpty
-                              ? null
-                              : _markCorrect,
-                          icon: const Icon(Icons.check, size: 16),
-                          label: const Text(
-                            "Correct",
-                            style: TextStyle(fontSize: 11),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: Colors.red.shade400,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 10,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                          onPressed: _displayedCards.isEmpty
-                              ? null
-                              : _markIncorrect,
-                          icon: const Icon(Icons.close, size: 16),
-                          label: const Text(
-                            "Incorrect",
-                            style: TextStyle(fontSize: 11),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                if (_displayedCards.isNotEmpty)
-                  Text(
-                    "Card ${_currentIndex + 1} of ${_displayedCards.length}",
-                    style: GoogleFonts.inter(
-                      fontWeight: FontWeight.w600,
-                      color: Colors.black87,
-                    ),
-                  ),
+          Align(
+            alignment: Alignment.topCenter,
+            child: ConfettiWidget(
+              confettiController: _confettiController,
+              blastDirectionality: BlastDirectionality.explosive,
+              numberOfParticles: 30,
+              emissionFrequency: 0.04,
+              colors: const [
+                Color(0xFF3D5AFE),
+                Color(0xFFD500F9),
+                Color(0xFF00E0B0),
+                Color(0xFFFFD54F),
+                Color(0xFFFF3D54),
               ],
             ),
           ),
@@ -1020,39 +722,136 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildStatCard({
+  Widget _statChip({
     required IconData icon,
     required String label,
-    required String value,
-    required Color color,
+    required int value,
+    required List<Color> colors,
+    String suffix = '',
   }) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: _isDarkMode ? color.withOpacity(0.2) : color.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: _isDarkMode ? color.withOpacity(0.5) : color.withOpacity(0.3),
+    final fg = _isDarkMode ? Colors.white : const Color(0xFF1B1D2A);
+    return Expanded(
+      child: GlassPanel(
+        dark: _isDarkMode,
+        radius: 18,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+        child: Row(
+          children: [
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(colors: colors),
+                boxShadow: [
+                  BoxShadow(
+                    color: colors.last.withValues(alpha: 0.45),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Icon(icon, size: 19, color: Colors.white),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  AnimatedCount(
+                    value: value,
+                    suffix: suffix,
+                    style: GoogleFonts.outfit(
+                      fontSize: 18,
+                      height: 1.1,
+                      fontWeight: FontWeight.w800,
+                      color: fg,
+                    ),
+                  ),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.inter(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: fg.withValues(alpha: 0.55),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
+    );
+  }
+
+  Widget _buildProgress(Color fg) {
+    final n = _displayedCards.length;
+    final progress = n == 0 ? 0.0 : (_currentIndex + 1) / n;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 22),
       child: Column(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 20, color: color),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: GoogleFonts.outfit(
-              fontSize: 14,
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
+          Row(
+            children: [
+              Text(
+                n == 0 ? 'No cards' : "Card ${_currentIndex + 1} of $n",
+                style: GoogleFonts.inter(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: fg.withValues(alpha: 0.8),
+                ),
+              ),
+              const Spacer(),
+              Icon(
+                Icons.swipe_rounded,
+                size: 15,
+                color: fg.withValues(alpha: 0.45),
+              ),
+              const SizedBox(width: 4),
+              Text(
+                _showFront ? 'Swipe or tap to flip' : 'Tap to flip back',
+                style: GoogleFonts.inter(
+                  fontSize: 12,
+                  color: fg.withValues(alpha: 0.5),
+                ),
+              ),
+            ],
           ),
-          Text(
-            label,
-            style: GoogleFonts.inter(
-              fontSize: 11,
-              color: _isDarkMode ? Colors.white70 : Colors.black54,
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, c) => Stack(
+              children: [
+                Container(
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: fg.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                ),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 500),
+                  curve: Curves.easeOutCubic,
+                  height: 6,
+                  width: c.maxWidth * progress,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFF3D5AFE), Color(0xFFD500F9)],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(
+                          0xFFD500F9,
+                        ).withValues(alpha: _isDarkMode ? 0.6 : 0.35),
+                        blurRadius: 8,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
         ],
@@ -1060,54 +859,338 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildBlob(double size, Color color) {
-    return Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(
-        color: color,
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: color.withOpacity(0.35),
-            blurRadius: 40,
-            spreadRadius: 10,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProgress() {
-    final progress = _displayedCards.isEmpty
-        ? 0
-        : (_currentIndex + 1) / _displayedCards.length;
-    return Column(
-      children: [
-        Text(
-          _showFront ? "Tap to reveal" : "Tap to flip back",
-          style: GoogleFonts.inter(
-            fontSize: 14,
-            color: _isDarkMode ? Colors.white70 : Colors.black54,
+  Widget _buildEmptyDeck(Color fg) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: GlassPanel(
+          dark: _isDarkMode,
+          radius: 28,
+          padding: const EdgeInsets.all(28),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                _cards.isEmpty
+                    ? Icons.style_outlined
+                    : Icons.search_off_rounded,
+                size: 56,
+                color: fg.withValues(alpha: 0.6),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _cards.isEmpty
+                    ? 'No cards yet — tap + to add one'
+                    : 'No cards found',
+                textAlign: TextAlign.center,
+                style: GoogleFonts.outfit(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: fg.withValues(alpha: 0.8),
+                ),
+              ),
+            ],
           ),
         ),
-        const SizedBox(height: 6),
-        SizedBox(
-          width: 220,
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: LinearProgressIndicator(
-              value: progress.toDouble(),
-              minHeight: 8,
-              backgroundColor: _isDarkMode ? Colors.grey[700] : Colors.black12,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                _isDarkMode ? Colors.indigoAccent : Colors.indigo,
+      ).animate().fadeIn(duration: 400.ms).scaleXY(begin: 0.9),
+    );
+  }
+
+  String _difficultyLabel(String d) => switch (d) {
+    'easy' => 'Easy',
+    'hard' => 'Hard',
+    _ => 'Medium',
+  };
+
+  Widget _buildRatingRow(Flashcard card, Color fg) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: fg.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Text(
+              '${_getDifficultyEmoji(card.difficulty)} '
+              '${_difficultyLabel(card.difficulty)}',
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: fg.withValues(alpha: 0.75),
               ),
             ),
           ),
-        ),
-      ],
+          const SizedBox(width: 10),
+          for (var i = 0; i < 5; i++)
+            Tooltip(
+              message: 'Rate ${i + 1}',
+              child: Pressable(
+                pressedScale: 0.75,
+                onTap: () => _rateCard((i + 1).toDouble()),
+                child: Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 450),
+                    switchInCurve: Curves.elasticOut,
+                    transitionBuilder: (child, a) =>
+                        ScaleTransition(scale: a, child: child),
+                    child: Icon(
+                      i < card.userRating
+                          ? Icons.star_rounded
+                          : Icons.star_outline_rounded,
+                      key: ValueKey(i < card.userRating),
+                      size: 26,
+                      color: i < card.userRating
+                          ? const Color(0xFFFFB300)
+                          : fg.withValues(alpha: 0.3),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
+  }
+
+  Widget _toolButton({
+    required IconData icon,
+    required String label,
+    required String tooltip,
+    required VoidCallback? onTap,
+    Color? color,
+    Widget? iconWidget,
+  }) {
+    final fg = _isDarkMode ? Colors.white : const Color(0xFF1B1D2A);
+    return Expanded(
+      child: Tooltip(
+        message: tooltip,
+        child: Pressable(
+          onTap: onTap,
+          pressedScale: 0.85,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                iconWidget ??
+                    Icon(
+                      icon,
+                      size: 23,
+                      color: color ?? fg.withValues(alpha: 0.8),
+                    ),
+                const SizedBox(height: 4),
+                Text(
+                  label,
+                  maxLines: 1,
+                  style: GoogleFonts.inter(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: fg.withValues(alpha: 0.6),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildToolbar(Color fg) {
+    final has = _displayedCards.isNotEmpty;
+    final fav = _currentCard?.isFavorite == true;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: GlassPanel(
+        dark: _isDarkMode,
+        radius: 22,
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+        child: Row(
+          children: [
+            _toolButton(
+              icon: Icons.undo_rounded,
+              label: 'Back',
+              tooltip: 'Previous card',
+              onTap: has ? _previousCard : null,
+            ),
+            _toolButton(
+              icon: Icons.redo_rounded,
+              label: 'Next',
+              tooltip: 'Next card',
+              onTap: has ? _nextCard : null,
+            ),
+            _toolButton(
+              icon: Icons.shuffle_rounded,
+              label: 'Shuffle',
+              tooltip: 'Shuffle cards',
+              onTap: _cards.length > 1 ? _shuffleCards : null,
+            ),
+            _toolButton(
+              icon: Icons.favorite_rounded,
+              label: 'Favorite',
+              tooltip: fav ? 'Remove from favorites' : 'Add to favorites',
+              onTap: has
+                  ? () {
+                      _toggleFavorite();
+                      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            _currentCard?.isFavorite == true
+                                ? 'Added to favorites ❤️'
+                                : 'Removed from favorites',
+                          ),
+                          duration: const Duration(seconds: 1),
+                        ),
+                      );
+                    }
+                  : null,
+              iconWidget: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 500),
+                switchInCurve: Curves.elasticOut,
+                transitionBuilder: (child, a) =>
+                    ScaleTransition(scale: a, child: child),
+                child: Icon(
+                  fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  key: ValueKey(fav),
+                  size: 23,
+                  color: fav
+                      ? const Color(0xFFFF2E63)
+                      : fg.withValues(alpha: 0.8),
+                ),
+              ),
+            ),
+            _toolButton(
+              icon: Icons.edit_rounded,
+              label: 'Edit',
+              tooltip: 'Edit card',
+              onTap: has ? _editCurrentCard : null,
+            ),
+            _toolButton(
+              icon: Icons.delete_outline_rounded,
+              label: 'Delete',
+              tooltip: 'Delete card',
+              color: const Color(0xFFFF5F6D),
+              onTap: has ? _deleteCurrentCard : null,
+            ),
+            _toolButton(
+              icon: Icons.restart_alt_rounded,
+              label: 'Reset',
+              tooltip: 'Reset statistics',
+              onTap: _resetStats,
+            ),
+          ],
+        ),
+      ),
+    ).animate().fadeIn(delay: 150.ms, duration: 400.ms).slideY(begin: 0.4);
+  }
+
+  Widget _answerButton({
+    required String label,
+    required IconData icon,
+    required List<Color> colors,
+    required VoidCallback? onTap,
+  }) {
+    return Expanded(
+      child: Pressable(
+        onTap: onTap,
+        child: Container(
+          height: 56,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(20),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: colors,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: colors.last.withValues(alpha: 0.45),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: Colors.white, size: 22),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: GoogleFonts.outfit(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAnswerRow() {
+    final has = _displayedCards.isNotEmpty;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          _answerButton(
+            label: 'Incorrect',
+            icon: Icons.close_rounded,
+            colors: const [Color(0xFFFF7A85), Color(0xFFFF2E63)],
+            onTap: has ? _markIncorrect : null,
+          ),
+          const SizedBox(width: 12),
+          // Add card: the centre button between the two answers.
+          Tooltip(
+            message: 'Add card',
+            child: Pressable(
+              onTap: _addCard,
+              pressedScale: 0.85,
+              child: Container(
+                width: 56,
+                height: 56,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: const LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [Color(0xFF536DFE), Color(0xFFD500F9)],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: const Color(0xFF7C4DFF).withValues(alpha: 0.5),
+                      blurRadius: 18,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: const Icon(
+                  Icons.add_rounded,
+                  color: Colors.white,
+                  size: 30,
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          _answerButton(
+            label: 'Correct',
+            icon: Icons.check_rounded,
+            colors: const [Color(0xFF2EE6B5), Color(0xFF00A86B)],
+            onTap: has ? _markCorrect : null,
+          ),
+        ],
+      ),
+    ).animate().fadeIn(delay: 220.ms, duration: 400.ms).slideY(begin: 0.6);
   }
 
   void _showDeveloperInfo() {

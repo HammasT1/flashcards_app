@@ -1,13 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 
-class FlashcardView extends StatefulWidget {
+/// One face of a flashcard. The front is a rich gradient in the card's
+/// colour with a sweeping sheen; the back is a light "answer" face.
+/// Fills the size it's given.
+class FlashcardView extends StatelessWidget {
   final String text;
   final bool isFront;
   final String category;
   final Color accentColor;
   final double reviewCount;
   final double accuracy;
+  final bool isDark;
+
+  /// Whether the sheen sweep runs (off for the cards stacked behind).
+  final bool animated;
 
   const FlashcardView({
     super.key,
@@ -17,201 +25,312 @@ class FlashcardView extends StatefulWidget {
     required this.accentColor,
     this.reviewCount = 0,
     this.accuracy = 0,
+    this.isDark = false,
+    this.animated = true,
   });
 
-  @override
-  State<FlashcardView> createState() => _FlashcardViewState();
-}
-
-class _FlashcardViewState extends State<FlashcardView>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _shimmerController;
-
-  @override
-  void initState() {
-    super.initState();
-    _shimmerController = AnimationController(
-      duration: const Duration(seconds: 3),
-      vsync: this,
-    )..repeat();
-  }
-
-  @override
-  void dispose() {
-    _shimmerController.dispose();
-    super.dispose();
+  double get _fontSize {
+    final n = text.length;
+    if (n > 140) return 17;
+    if (n > 80) return 20;
+    if (n > 40) return 24;
+    return 28;
   }
 
   @override
   Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0.94, end: 1),
-      duration: const Duration(milliseconds: 450),
-      curve: Curves.easeOutBack,
-      builder: (context, scale, child) {
-        return Transform.scale(scale: scale, child: child);
-      },
-      child: Stack(
-        children: [
-          Card(
-            elevation: 10,
-            shadowColor: widget.accentColor.withOpacity(0.35),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(22),
+    final hsl = HSLColor.fromColor(accentColor);
+    final deep = hsl
+        .withLightness((hsl.lightness - 0.18).clamp(0.08, 1.0))
+        .toColor();
+    final bright = hsl
+        .withLightness((hsl.lightness + 0.08).clamp(0.0, 0.75))
+        .withSaturation((hsl.saturation + 0.1).clamp(0.0, 1.0))
+        .toColor();
+    final radius = BorderRadius.circular(28);
+    final shadow = [
+      BoxShadow(
+        color: accentColor.withValues(alpha: isDark ? 0.45 : 0.35),
+        blurRadius: 30,
+        offset: const Offset(0, 14),
+      ),
+    ];
+    return isFront
+        ? _front(radius, shadow, bright, deep)
+        : _back(radius, shadow, deep);
+  }
+
+  Widget _front(
+    BorderRadius radius,
+    List<BoxShadow> shadow,
+    Color bright,
+    Color deep,
+  ) {
+    final card = Container(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: shadow,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [bright, accentColor, deep],
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: Stack(
+          children: [
+            // Decorative rings.
+            Positioned(
+              right: -50,
+              top: -50,
+              child: _ring(170, Colors.white.withValues(alpha: 0.12)),
             ),
-            child: Container(
-              width: 340,
-              height: 220,
-              alignment: Alignment.center,
-              padding: const EdgeInsets.all(24),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: widget.isFront
-                      ? [
-                          widget.accentColor.withOpacity(0.12),
-                          widget.accentColor.withOpacity(0.04),
-                        ]
-                      : [Colors.green.shade50, Colors.green.shade100],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(
-                  color: widget.accentColor.withOpacity(0.35),
-                  width: 1.2,
+            Positioned(
+              left: -40,
+              bottom: -60,
+              child: _ring(150, Colors.white.withValues(alpha: 0.08)),
+            ),
+            // Glossy top highlight.
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.center,
+                    colors: [
+                      Colors.white.withValues(alpha: 0.22),
+                      Colors.white.withValues(alpha: 0),
+                    ],
+                  ),
                 ),
               ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  // Category badge with animation
-                  ScaleTransition(
-                    scale: Tween<double>(begin: 0.8, end: 1.0).animate(
-                      CurvedAnimation(
-                        parent: _shimmerController,
-                        curve: const Interval(0, 0.3, curve: Curves.easeOut),
+                  Row(
+                    children: [
+                      _chip(
+                        category,
+                        Colors.white.withValues(alpha: 0.22),
+                        Colors.white,
                       ),
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
+                      const Spacer(),
+                      Icon(
+                        Icons.help_outline_rounded,
+                        color: Colors.white.withValues(alpha: 0.8),
+                        size: 22,
                       ),
-                      decoration: BoxDecoration(
-                        color: widget.accentColor.withOpacity(0.15),
-                        borderRadius: BorderRadius.circular(30),
-                      ),
-                      child: Text(
-                        widget.category,
-                        style: GoogleFonts.inter(
-                          fontSize: 13,
-                          letterSpacing: 0.6,
-                          fontWeight: FontWeight.w600,
-                          color: widget.accentColor.withOpacity(0.9),
-                        ),
-                      ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(height: 14),
-                  // Main text with fade animation. Flexible + scroll so long
-                  // user-written questions/answers don't overflow the card.
-                  Flexible(
-                    child: FadeTransition(
-                      opacity: Tween<double>(begin: 0.7, end: 1.0).animate(
-                        CurvedAnimation(
-                          parent: _shimmerController,
-                          curve: const Interval(0.2, 0.6, curve: Curves.easeIn),
-                        ),
-                      ),
+                  Expanded(
+                    child: Center(
                       child: SingleChildScrollView(
                         child: Text(
-                          widget.text,
+                          text,
                           textAlign: TextAlign.center,
                           style: GoogleFonts.outfit(
-                            fontSize: widget.text.length > 80 ? 18 : 24,
-                            height: 1.25,
+                            fontSize: _fontSize,
+                            height: 1.2,
                             fontWeight: FontWeight.w700,
-                            color: widget.isFront
-                                ? Colors.black87
-                                : Colors.green.shade900,
+                            color: Colors.white,
+                            shadows: [
+                              Shadow(
+                                color: Colors.black.withValues(alpha: 0.25),
+                                blurRadius: 12,
+                                offset: const Offset(0, 3),
+                              ),
+                            ],
                           ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 12),
-                  // Review stats at bottom
-                  if (widget.reviewCount > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.touch_app_rounded,
+                        size: 16,
+                        color: Colors.white.withValues(alpha: 0.75),
                       ),
-                      decoration: BoxDecoration(
-                        color: Colors.black.withOpacity(0.05),
-                        borderRadius: BorderRadius.circular(12),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Tap to reveal',
+                        style: GoogleFonts.inter(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: 0.4,
+                          color: Colors.white.withValues(alpha: 0.75),
+                        ),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.repeat, size: 14, color: Colors.black54),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${widget.reviewCount.toInt()} reviews',
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              color: Colors.black54,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          Icon(
-                            Icons.trending_up,
-                            size: 14,
-                            color: Colors.green,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${widget.accuracy.toStringAsFixed(0)}%',
-                            style: GoogleFonts.inter(
-                              fontSize: 11,
-                              color: Colors.green,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
+                    ],
+                  ),
                 ],
               ),
             ),
-          ),
-          // Shimmer effect overlay
-          Positioned.fill(
-            child: ShaderMask(
-              shaderCallback: (bounds) {
-                return LinearGradient(
-                  begin: Alignment(-1 - _shimmerController.value * 2, 0),
-                  end: Alignment(1 - _shimmerController.value * 2, 0),
-                  colors: [
-                    Colors.white.withOpacity(0),
-                    Colors.white.withOpacity(0.3),
-                    Colors.white.withOpacity(0),
-                  ],
-                  stops: const [0.0, 0.5, 1.0],
-                ).createShader(bounds);
-              },
-              blendMode: BlendMode.overlay,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(22),
+          ],
+        ),
+      ),
+    );
+    if (!animated) return card;
+    return card
+        .animate(onPlay: (c) => c.repeat())
+        .shimmer(
+          delay: 2500.ms,
+          duration: 1600.ms,
+          angle: 0.6,
+          color: Colors.white.withValues(alpha: 0.35),
+        );
+  }
+
+  Widget _back(BorderRadius radius, List<BoxShadow> shadow, Color deep) {
+    final surface = isDark ? const Color(0xFF161A2E) : Colors.white;
+    final textColor = isDark ? Colors.white : const Color(0xFF1B1D2A);
+    final accentText = isDark
+        ? HSLColor.fromColor(accentColor).withLightness(0.72).toColor()
+        : deep;
+
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: shadow,
+        border: Border.all(
+          color: accentColor.withValues(alpha: 0.55),
+          width: 2,
+        ),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(accentColor.withValues(alpha: 0.12), surface),
+            surface,
+          ],
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(22, 18, 22, 16),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              _chip(
+                'Answer',
+                accentColor.withValues(alpha: 0.15),
+                accentText,
+                icon: Icons.lightbulb_rounded,
+              ),
+              const Spacer(),
+              Flexible(
+                child: Text(
+                  category,
+                  overflow: TextOverflow.ellipsis,
+                  style: GoogleFonts.inter(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: accentText.withValues(alpha: 0.8),
+                  ),
                 ),
               ),
+            ],
+          ),
+          Expanded(
+            child: Center(
+              child: SingleChildScrollView(
+                child: Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  style: GoogleFonts.outfit(
+                    fontSize: _fontSize,
+                    height: 1.25,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (reviewCount > 0)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                _stat(
+                  Icons.repeat_rounded,
+                  '${reviewCount.toInt()} reviews',
+                  textColor.withValues(alpha: 0.6),
+                ),
+                const SizedBox(width: 14),
+                _stat(
+                  Icons.trending_up_rounded,
+                  '${accuracy.toStringAsFixed(0)}% right',
+                  accentText,
+                ),
+              ],
+            )
+          else
+            Text(
+              'Did you get it? Mark it below',
+              style: GoogleFonts.inter(
+                fontSize: 12,
+                color: textColor.withValues(alpha: 0.55),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ring(double size, Color color) => Container(
+    width: size,
+    height: size,
+    decoration: BoxDecoration(
+      shape: BoxShape.circle,
+      border: Border.all(color: color, width: 18),
+    ),
+  );
+
+  Widget _chip(String label, Color bg, Color fg, {IconData? icon}) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(30),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 14, color: fg),
+            const SizedBox(width: 4),
+          ],
+          Text(
+            label,
+            style: GoogleFonts.inter(
+              fontSize: 12,
+              letterSpacing: 0.5,
+              fontWeight: FontWeight.w700,
+              color: fg,
             ),
           ),
         ],
       ),
     );
   }
+
+  Widget _stat(IconData icon, String label, Color color) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Icon(icon, size: 15, color: color),
+      const SizedBox(width: 4),
+      Text(
+        label,
+        style: GoogleFonts.inter(
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          color: color,
+        ),
+      ),
+    ],
+  );
 }

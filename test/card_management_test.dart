@@ -83,7 +83,7 @@ void main() {
   testWidgets('delete current card from home screen', (tester) async {
     await pumpApp(tester);
     expect(find.text('Card 1 of 3'), findsOneWidget);
-    await tester.tap(find.widgetWithText(OutlinedButton, 'Delete'));
+    await tester.tap(find.byTooltip('Delete card'));
     await settle(tester);
     await tester.tap(find.widgetWithText(TextButton, 'Delete'));
     await settle(tester);
