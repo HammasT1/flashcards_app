@@ -5,6 +5,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:confetti/confetti.dart';
 import 'card_editor_sheet.dart';
+import 'challenge_page.dart';
 import 'flashcard.dart';
 import 'flashcard_view.dart';
 import 'manage_cards_page.dart';
@@ -72,6 +73,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   bool _isDarkMode = false;
   int _currentStreak = 0;
   int _bestStreak = 0;
+  int _challengeBest = 0;
   String _searchQuery = '';
   List<Flashcard> _displayedCards = [];
   late AnimationController _swipeAnimationController;
@@ -301,6 +303,22 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     if (mounted) setState(() {});
   }
 
+  Future<void> _openChallenge() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ChallengePage(
+          cards: _cards,
+          isDarkMode: _isDarkMode,
+          bestScore: _challengeBest,
+          onNewBest: (score) => _challengeBest = score,
+        ),
+      ),
+    );
+    // Challenge answers update each card's review count and accuracy.
+    if (mounted) setState(() {});
+  }
+
   Future<void> _openManageCards() async {
     await Navigator.push(
       context,
@@ -422,6 +440,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             tooltip: "Quiz",
             onPressed: _openQuiz,
             icon: const Icon(Icons.quiz_outlined),
+          ),
+          IconButton(
+            tooltip: "Challenge",
+            onPressed: _openChallenge,
+            icon: const Icon(Icons.timer_outlined),
           ),
           IconButton(
             tooltip: "Manage Cards",

@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 
+import 'answer_option_tile.dart';
 import 'flashcard.dart';
+import 'page_theme.dart';
 import 'quiz_logic.dart';
 
 enum _Stage { setup, question, results }
@@ -12,17 +14,34 @@ enum _Stage { setup, question, results }
 ///
 /// Each answer is recorded on the card with [Flashcard.recordReview], so the
 /// review count and accuracy shown on the home screen include quiz results.
-class QuizPage extends StatefulWidget {
+class QuizPage extends StatelessWidget {
   final List<Flashcard> cards;
   final bool isDarkMode;
 
   const QuizPage({super.key, required this.cards, required this.isDarkMode});
 
   @override
-  State<QuizPage> createState() => _QuizPageState();
+  Widget build(BuildContext context) {
+    // The theme is applied above the stateful view so that everything it
+    // builds (including helper methods using its context) sees this theme.
+    return Theme(
+      data: pageTheme(dark: isDarkMode, seed: Colors.indigo),
+      child: _QuizView(cards: cards, isDarkMode: isDarkMode),
+    );
+  }
 }
 
-class _QuizPageState extends State<QuizPage> {
+class _QuizView extends StatefulWidget {
+  final List<Flashcard> cards;
+  final bool isDarkMode;
+
+  const _QuizView({required this.cards, required this.isDarkMode});
+
+  @override
+  State<_QuizView> createState() => _QuizPageState();
+}
+
+class _QuizPageState extends State<_QuizView> {
   static const _allCategories = 'All';
 
   _Stage _stage = _Stage.setup;
@@ -110,54 +129,42 @@ class _QuizPageState extends State<QuizPage> {
 
   @override
   Widget build(BuildContext context) {
-    final dark = widget.isDarkMode;
-    return Theme(
-      data: ThemeData(
-        colorSchemeSeed: Colors.indigo,
-        useMaterial3: true,
-        brightness: dark ? Brightness.dark : Brightness.light,
-        textTheme: GoogleFonts.outfitTextTheme(
-          dark ? ThemeData.dark().textTheme : null,
+    return PopScope(
+      canPop: _stage != _Stage.question,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        final navigator = Navigator.of(context);
+        if (await _confirmQuit()) navigator.pop();
+      },
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(switch (_stage) {
+            _Stage.setup => 'Quiz',
+            _Stage.question => 'Question ${_index + 1} of ${_questions.length}',
+            _Stage.results => 'Results',
+          }),
         ),
-      ),
-      child: PopScope(
-        canPop: _stage != _Stage.question,
-        onPopInvokedWithResult: (didPop, _) async {
-          if (didPop) return;
-          final navigator = Navigator.of(context);
-          if (await _confirmQuit()) navigator.pop();
-        },
-        child: Scaffold(
-          appBar: AppBar(
-            title: Text(switch (_stage) {
-              _Stage.setup => 'Quiz',
-              _Stage.question =>
-                'Question ${_index + 1} of ${_questions.length}',
-              _Stage.results => 'Results',
-            }),
-          ),
-          body: Stack(
-            children: [
-              SafeArea(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 250),
-                  child: switch (_stage) {
-                    _Stage.setup => _buildSetup(),
-                    _Stage.question => _buildQuestion(),
-                    _Stage.results => _buildResults(),
-                  },
-                ),
+        body: Stack(
+          children: [
+            SafeArea(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 250),
+                child: switch (_stage) {
+                  _Stage.setup => _buildSetup(),
+                  _Stage.question => _buildQuestion(),
+                  _Stage.results => _buildResults(),
+                },
               ),
-              Align(
-                alignment: Alignment.topCenter,
-                child: ConfettiWidget(
-                  confettiController: _confetti,
-                  blastDirectionality: BlastDirectionality.explosive,
-                  numberOfParticles: 25,
-                ),
+            ),
+            Align(
+              alignment: Alignment.topCenter,
+              child: ConfettiWidget(
+                confettiController: _confetti,
+                blastDirectionality: BlastDirectionality.explosive,
+                numberOfParticles: 25,
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -294,16 +301,16 @@ class _QuizPageState extends State<QuizPage> {
               ),
               const SizedBox(height: 20),
               for (var i = 0; i < q.options.length; i++) ...[
-                _OptionTile(
+                AnswerOptionTile(
                   label: String.fromCharCode(65 + i), // A, B, C, D
                   text: q.options[i],
                   state: !q.isAnswered
-                      ? _OptionState.idle
+                      ? AnswerState.idle
                       : i == q.correctIndex
-                      ? _OptionState.correct
+                      ? AnswerState.correct
                       : i == q.selectedIndex
-                      ? _OptionState.wrong
-                      : _OptionState.dimmed,
+                      ? AnswerState.wrong
+                      : AnswerState.dimmed,
                   onTap: () => _answer(i),
                 ),
                 const SizedBox(height: 10),
@@ -437,79 +444,6 @@ class _QuizPageState extends State<QuizPage> {
           child: const Text('Done'),
         ),
       ],
-    );
-  }
-}
-
-enum _OptionState { idle, correct, wrong, dimmed }
-
-class _OptionTile extends StatelessWidget {
-  final String label;
-  final String text;
-  final _OptionState state;
-  final VoidCallback onTap;
-
-  const _OptionTile({
-    required this.label,
-    required this.text,
-    required this.state,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (Color border, Color fill, IconData? icon) = switch (state) {
-      _OptionState.correct => (
-        Colors.green,
-        Colors.green.withValues(alpha: 0.15),
-        Icons.check_circle,
-      ),
-      _OptionState.wrong => (
-        Colors.red,
-        Colors.red.withValues(alpha: 0.12),
-        Icons.cancel,
-      ),
-      _OptionState.dimmed => (scheme.outlineVariant, Colors.transparent, null),
-      _OptionState.idle => (scheme.outline, Colors.transparent, null),
-    };
-
-    return Opacity(
-      opacity: state == _OptionState.dimmed ? 0.55 : 1,
-      child: Material(
-        color: fill,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: border, width: 1.5),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: state == _OptionState.idle ? onTap : null,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            child: Row(
-              children: [
-                CircleAvatar(
-                  radius: 14,
-                  backgroundColor: border.withValues(alpha: 0.15),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(text, style: const TextStyle(fontSize: 16)),
-                ),
-                if (icon != null) Icon(icon, color: border),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

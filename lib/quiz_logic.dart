@@ -11,11 +11,14 @@ class QuizQuestion {
 
   int? selectedIndex;
 
+  /// Set in challenge mode when time ran out before an answer was picked.
+  bool timedOut = false;
+
   QuizQuestion({required this.card, required this.options});
 
   int get correctIndex => options.indexOf(card.answer);
-  bool get isAnswered => selectedIndex != null;
-  bool get isCorrect => selectedIndex == correctIndex;
+  bool get isAnswered => selectedIndex != null || timedOut;
+  bool get isCorrect => !timedOut && selectedIndex == correctIndex;
 }
 
 String _normalize(String s) => s.trim().toLowerCase();
@@ -78,4 +81,23 @@ List<QuizQuestion> buildQuiz(
         options: buildOptions(card, allCards, random: rng),
       ),
   ];
+}
+
+/// Points for one challenge-mode answer: nothing if wrong or timed out,
+/// otherwise [kChallengeBasePoints] plus a speed bonus of up to
+/// [kChallengeMaxSpeedBonus], in proportion to the time left.
+const kChallengeBasePoints = 100;
+const kChallengeMaxSpeedBonus = 100;
+
+int challengePoints({
+  required bool correct,
+  required Duration remaining,
+  required Duration limit,
+}) {
+  if (!correct || limit <= Duration.zero) return 0;
+  final fraction = (remaining.inMilliseconds / limit.inMilliseconds).clamp(
+    0.0,
+    1.0,
+  );
+  return kChallengeBasePoints + (kChallengeMaxSpeedBonus * fraction).round();
 }
