@@ -1,6 +1,12 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
+
+/// One answer given for a card: when, and whether it was right.
+class ReviewRecord {
+  final DateTime time;
+  final bool correct;
+
+  const ReviewRecord(this.time, this.correct);
+}
 
 class Flashcard {
   String question;
@@ -8,6 +14,9 @@ class Flashcard {
   String category;
   Color accentColor;
   bool isFavorite;
+
+  /// Every review of this card, oldest first. Feeds the stats dashboard.
+  final List<ReviewRecord> history = [];
   int reviewCount;
   int correctCount;
   DateTime? lastReviewedDate;
@@ -47,11 +56,21 @@ class Flashcard {
   }
 
   /// Update card statistics
-  void recordReview(bool isCorrect) {
+  void recordReview(bool isCorrect, {DateTime? at}) {
+    final time = at ?? DateTime.now();
     reviewCount++;
     if (isCorrect) {
       correctCount++;
     }
-    lastReviewedDate = DateTime.now();
+    lastReviewedDate = time;
+    history.add(ReviewRecord(time, isCorrect));
+  }
+
+  /// Clear review stats and history (used by "Reset statistics").
+  void resetStats() {
+    reviewCount = 0;
+    correctCount = 0;
+    lastReviewedDate = null;
+    history.clear();
   }
 }

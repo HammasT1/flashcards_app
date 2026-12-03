@@ -10,6 +10,7 @@ import 'flashcard.dart';
 import 'flashcard_view.dart';
 import 'manage_cards_page.dart';
 import 'quiz_page.dart';
+import 'stats_page.dart';
 import 'dart:math';
 
 void main() => runApp(const FlashcardApp());
@@ -319,6 +320,15 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     if (mounted) setState(() {});
   }
 
+  void _openStats() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => StatsPage(cards: _cards, isDarkMode: _isDarkMode),
+      ),
+    );
+  }
+
   Future<void> _openManageCards() async {
     await Navigator.push(
       context,
@@ -386,9 +396,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             onPressed: () {
               setState(() {
                 for (var card in _cards) {
-                  card.reviewCount = 0;
-                  card.correctCount = 0;
-                  card.lastReviewedDate = null;
+                  card.resetStats();
                 }
                 _currentStreak = 0;
                 _bestStreak = 0;
@@ -430,13 +438,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         ),
         actions: [
           IconButton(
-            tooltip: "Toggle Dark Mode",
-            onPressed: () {
-              setState(() => _isDarkMode = !_isDarkMode);
-            },
-            icon: Icon(_isDarkMode ? Icons.light_mode : Icons.dark_mode),
-          ),
-          IconButton(
             tooltip: "Quiz",
             onPressed: _openQuiz,
             icon: const Icon(Icons.quiz_outlined),
@@ -452,9 +453,40 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
             icon: const Icon(Icons.library_books_outlined),
           ),
           IconButton(
-            tooltip: "Developer Info",
-            onPressed: _showDeveloperInfo,
-            icon: const Icon(Icons.info_outline),
+            tooltip: "Stats",
+            onPressed: _openStats,
+            icon: const Icon(Icons.insights),
+          ),
+          PopupMenuButton<String>(
+            tooltip: "More",
+            onSelected: (value) {
+              switch (value) {
+                case 'dark':
+                  setState(() => _isDarkMode = !_isDarkMode);
+                case 'info':
+                  _showDeveloperInfo();
+              }
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                value: 'dark',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(
+                    _isDarkMode ? Icons.light_mode : Icons.dark_mode,
+                  ),
+                  title: Text(_isDarkMode ? 'Light mode' : 'Dark mode'),
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'info',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.info_outline),
+                  title: Text('Developer info'),
+                ),
+              ),
+            ],
           ),
         ],
       ),
