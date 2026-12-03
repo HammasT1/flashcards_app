@@ -4,8 +4,10 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:confetti/confetti.dart';
+import 'card_editor_sheet.dart';
 import 'flashcard.dart';
 import 'flashcard_view.dart';
+import 'manage_cards_page.dart';
 import 'dart:math';
 
 void main() => runApp(const FlashcardApp());
@@ -59,7 +61,6 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
 
   int _currentIndex = 0;
   bool _showFront = true;
-  final Set<int> _favoriteIndices = {};
   int _score = 0;
   int _attempts = 0;
   late ConfettiController _confettiController;
@@ -100,13 +101,39 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     });
   }
 
+  /// The card on screen, or null when no card matches (or none exist).
+  Flashcard? get _currentCard =>
+      _displayedCards.isEmpty ? null : _displayedCards[_currentIndex];
+
+  List<String> get _categories => _cards.map((c) => c.category).toList();
+
+  /// Rebuilds [_displayedCards] from [_cards] using the current search query
+  /// and keeps [_currentIndex] in range. Call after any change to [_cards].
+  void _applyFilter() {
+    final q = _searchQuery.toLowerCase();
+    _displayedCards = q.isEmpty
+        ? List.from(_cards)
+        : _cards
+              .where(
+                (card) =>
+                    card.question.toLowerCase().contains(q) ||
+                    card.answer.toLowerCase().contains(q) ||
+                    card.category.toLowerCase().contains(q),
+              )
+              .toList();
+    if (_currentIndex >= _displayedCards.length) {
+      _currentIndex = max(0, _displayedCards.length - 1);
+    }
+  }
+
   void _nextCard() {
+    if (_displayedCards.isEmpty) return;
     HapticFeedback.lightImpact();
     setState(() {
-      if (_currentIndex + 1 >= _cards.length) {
+      if (_currentIndex + 1 >= _displayedCards.length) {
         _confettiController.play();
       }
-      _currentIndex = (_currentIndex + 1 < _cards.length)
+      _currentIndex = (_currentIndex + 1 < _displayedCards.length)
           ? _currentIndex + 1
           : 0;
       _showFront = true;
@@ -115,11 +142,12 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   }
 
   void _previousCard() {
+    if (_displayedCards.isEmpty) return;
     HapticFeedback.lightImpact();
     setState(() {
       _currentIndex = (_currentIndex - 1 >= 0)
           ? _currentIndex - 1
-          : _cards.length - 1;
+          : _displayedCards.length - 1;
       _showFront = true;
       _swipeOffset = 0.0;
     });
@@ -128,11 +156,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   void _toggleFavorite() {
     HapticFeedback.mediumImpact();
     setState(() {
-      if (_favoriteIndices.contains(_currentIndex)) {
-        _favoriteIndices.remove(_currentIndex);
-      } else {
-        _favoriteIndices.add(_currentIndex);
-      }
+      final card = _currentCard;
+      if (card != null) card.isFavorite = !card.isFavorite;
     });
   }
 
@@ -142,6 +167,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       _cards.shuffle();
       _currentIndex = 0;
       _showFront = true;
+      _applyFilter();
     });
   }
 
@@ -171,20 +197,115 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   void _filterCards(String query) {
     setState(() {
       _searchQuery = query;
-      if (query.isEmpty) {
-        _displayedCards = List.from(_cards);
-      } else {
-        _displayedCards = _cards
-            .where(
-              (card) =>
-                  card.question.toLowerCase().contains(query.toLowerCase()) ||
-                  card.answer.toLowerCase().contains(query.toLowerCase()) ||
-                  card.category.toLowerCase().contains(query.toLowerCase()),
-            )
-            .toList();
-      }
       _currentIndex = 0;
       _showFront = true;
+      _applyFilter();
+    });
+  }
+
+  Future<void> _addCard() async {
+    final card = await showCardEditorSheet(
+      context,
+      existingCategories: _categories,
+      isDarkMode: _isDarkMode,
+    );
+    if (card == null || !mounted) return;
+    setState(() {
+      _cards.add(card);
+      _applyFilter();
+      // Jump to the new card if it's visible under the current search.
+      final i = _displayedCards.indexOf(card);
+      if (i >= 0) _currentIndex = i;
+      _showFront = true;
+    });
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Card added')));
+  }
+
+  Future<void> _editCurrentCard() async {
+    final card = _currentCard;
+    if (card == null) return;
+    final edited = await showCardEditorSheet(
+      context,
+      card: card,
+      existingCategories: _categories,
+      isDarkMode: _isDarkMode,
+    );
+    if (edited == null || !mounted) return;
+    setState(() {
+      _applyFilter();
+      final i = _displayedCards.indexOf(card);
+      if (i >= 0) _currentIndex = i;
+    });
+  }
+
+  Future<void> _deleteCurrentCard() async {
+    final card = _currentCard;
+    if (card == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete card?'),
+        content: Text('"${card.question}" will be removed.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final index = _cards.indexOf(card);
+    setState(() {
+      _cards.remove(card);
+      _showFront = true;
+      _applyFilter();
+    });
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: const Text('Card deleted'),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () {
+            if (!mounted) return;
+            setState(() {
+              _cards.insert(index.clamp(0, _cards.length), card);
+              _applyFilter();
+              final i = _displayedCards.indexOf(card);
+              if (i >= 0) _currentIndex = i;
+            });
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openManageCards() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ManageCardsPage(
+          cards: _cards,
+          isDarkMode: _isDarkMode,
+          onChanged: () {
+            if (mounted) setState(_applyFilter);
+          },
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() {
+      _showFront = true;
+      _applyFilter();
     });
   }
 
@@ -260,6 +381,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   Widget build(BuildContext context) {
     return Scaffold(
       extendBody: true,
+      floatingActionButton: FloatingActionButton(
+        tooltip: 'Add card',
+        onPressed: _addCard,
+        child: const Icon(Icons.add),
+      ),
       backgroundColor: _isDarkMode ? Colors.grey[900] : Colors.grey[50],
       appBar: AppBar(
         title: Text(
@@ -279,6 +405,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               setState(() => _isDarkMode = !_isDarkMode);
             },
             icon: Icon(_isDarkMode ? Icons.light_mode : Icons.dark_mode),
+          ),
+          IconButton(
+            tooltip: "Manage Cards",
+            onPressed: _openManageCards,
+            icon: const Icon(Icons.library_books_outlined),
           ),
           IconButton(
             tooltip: "Developer Info",
@@ -491,7 +622,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                                 height: 220,
                                 child: Center(
                                   child: Text(
-                                    'No cards found',
+                                    _cards.isEmpty
+                                        ? 'No cards yet — tap + to add one'
+                                        : 'No cards found',
                                     style: GoogleFonts.outfit(
                                       fontSize: 18,
                                       color: _isDarkMode
@@ -622,7 +755,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                                   ScaffoldMessenger.of(context).showSnackBar(
                                     SnackBar(
                                       content: Text(
-                                        _favoriteIndices.contains(_currentIndex)
+                                        _currentCard?.isFavorite == true
                                             ? 'Added to favorites ❤️'
                                             : 'Removed from favorites',
                                       ),
@@ -631,7 +764,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                                   );
                                 },
                           icon: Icon(
-                            _favoriteIndices.contains(_currentIndex)
+                            _currentCard?.isFavorite == true
                                 ? Icons.favorite
                                 : Icons.favorite_outline,
                             color: Colors.red,
@@ -648,6 +781,32 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                           icon: const Icon(Icons.refresh, size: 16),
                           label: const Text(
                             "Reset",
+                            style: TextStyle(fontSize: 11),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: _displayedCards.isEmpty
+                              ? null
+                              : _editCurrentCard,
+                          icon: const Icon(Icons.edit_outlined, size: 16),
+                          label: const Text(
+                            "Edit",
+                            style: TextStyle(fontSize: 11),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        OutlinedButton.icon(
+                          onPressed: _displayedCards.isEmpty
+                              ? null
+                              : _deleteCurrentCard,
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 16,
+                            color: Colors.red,
+                          ),
+                          label: const Text(
+                            "Delete",
                             style: TextStyle(fontSize: 11),
                           ),
                         ),
@@ -990,7 +1149,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                   ),
                   const SizedBox(width: 16),
                   _buildSocialButton(
-                    icon: Icons.web,
+                    icon: FontAwesomeIcons.globe,
                     color: Colors.deepPurple,
                     label: "Portfolio",
                     onTap: () => _launchURL('https://hammas.unaux.com/'),
@@ -1032,7 +1191,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   }
 
   Widget _buildSocialButton({
-    IconData? icon,
+    FaIconData? icon,
     String? imagePath,
     required Color color,
     required String label,

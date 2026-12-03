@@ -3,10 +3,11 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 
 class Flashcard {
-  final String question;
-  final String answer;
-  final String category;
-  final Color accentColor;
+  String question;
+  String answer;
+  String category;
+  Color accentColor;
+  bool isFavorite;
   int reviewCount;
   int correctCount;
   DateTime? lastReviewedDate;
@@ -23,6 +24,7 @@ class Flashcard {
     this.lastReviewedDate,
     this.difficulty = "medium",
     this.userRating = 0.0,
+    this.isFavorite = false,
   });
 
   Flashcard.withCategory(
@@ -35,6 +37,7 @@ class Flashcard {
     this.lastReviewedDate,
     this.difficulty = "medium",
     this.userRating = 0.0,
+    this.isFavorite = false,
   });
 
   /// Calculate accuracy percentage

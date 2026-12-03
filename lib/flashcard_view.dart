@@ -114,24 +114,29 @@ class _FlashcardViewState extends State<FlashcardView>
                     ),
                   ),
                   const SizedBox(height: 14),
-                  // Main text with fade animation
-                  FadeTransition(
-                    opacity: Tween<double>(begin: 0.7, end: 1.0).animate(
-                      CurvedAnimation(
-                        parent: _shimmerController,
-                        curve: const Interval(0.2, 0.6, curve: Curves.easeIn),
+                  // Main text with fade animation. Flexible + scroll so long
+                  // user-written questions/answers don't overflow the card.
+                  Flexible(
+                    child: FadeTransition(
+                      opacity: Tween<double>(begin: 0.7, end: 1.0).animate(
+                        CurvedAnimation(
+                          parent: _shimmerController,
+                          curve: const Interval(0.2, 0.6, curve: Curves.easeIn),
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      widget.text,
-                      textAlign: TextAlign.center,
-                      style: GoogleFonts.outfit(
-                        fontSize: 24,
-                        height: 1.25,
-                        fontWeight: FontWeight.w700,
-                        color: widget.isFront
-                            ? Colors.black87
-                            : Colors.green.shade900,
+                      child: SingleChildScrollView(
+                        child: Text(
+                          widget.text,
+                          textAlign: TextAlign.center,
+                          style: GoogleFonts.outfit(
+                            fontSize: widget.text.length > 80 ? 18 : 24,
+                            height: 1.25,
+                            fontWeight: FontWeight.w700,
+                            color: widget.isFront
+                                ? Colors.black87
+                                : Colors.green.shade900,
+                          ),
+                        ),
                       ),
                     ),
                   ),
