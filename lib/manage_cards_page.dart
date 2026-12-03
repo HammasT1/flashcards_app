@@ -7,17 +7,20 @@ import 'flashcard.dart';
 /// Lists every card so the user can add, edit and delete them.
 ///
 /// Changes are made directly to [cards], the list owned by the home page;
-/// [onChanged] is called after each change so the home page can refresh.
+/// [onChanged] is called after each change so the home page can refresh;
+/// [onCardAdded] additionally when a new card is created.
 class ManageCardsPage extends StatefulWidget {
   final List<Flashcard> cards;
   final bool isDarkMode;
   final VoidCallback onChanged;
+  final VoidCallback? onCardAdded;
 
   const ManageCardsPage({
     super.key,
     required this.cards,
     required this.isDarkMode,
     required this.onChanged,
+    this.onCardAdded,
   });
 
   @override
@@ -35,6 +38,7 @@ class _ManageCardsPageState extends State<ManageCardsPage> {
     );
     if (card == null) return;
     setState(() => widget.cards.add(card));
+    widget.onCardAdded?.call();
     widget.onChanged();
   }
 

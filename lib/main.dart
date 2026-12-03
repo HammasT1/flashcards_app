@@ -4,6 +4,8 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:confetti/confetti.dart';
+import 'achievements.dart';
+import 'achievements_page.dart';
 import 'card_editor_sheet.dart';
 import 'challenge_page.dart';
 import 'flashcard.dart';
@@ -74,7 +76,9 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   bool _isDarkMode = false;
   int _currentStreak = 0;
   int _bestStreak = 0;
-  int _challengeBest = 0;
+
+  /// Unlocked achievements and the quiz/challenge/card-added counters.
+  final AchievementTracker _achievements = AchievementTracker();
   String _searchQuery = '';
   List<Flashcard> _displayedCards = [];
   late AnimationController _swipeAnimationController;
@@ -187,6 +191,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       }
       _nextCard();
     });
+    _checkAchievements();
   }
 
   void _markIncorrect() {
@@ -196,6 +201,41 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       _attempts++;
       _currentStreak = 0;
     });
+    _checkAchievements();
+  }
+
+  /// Unlocks any achievements whose targets are now met and celebrates them.
+  void _checkAchievements() {
+    final newly = _achievements.check(_cards, bestAnswerStreak: _bestStreak);
+    if (newly.isEmpty || !mounted) return;
+    _confettiController.play();
+    HapticFeedback.heavyImpact();
+    final text = newly.length == 1
+        ? '🏆 Achievement unlocked: ${newly.first.title}'
+        : '🏆 ${newly.length} achievements unlocked: '
+              '${newly.map((a) => a.title).join(', ')}';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(text),
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(label: 'View', onPressed: _openAchievements),
+      ),
+    );
+  }
+
+  void _openAchievements() {
+    // Don't carry the "unlocked" message (and its View button) onto the page.
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AchievementsPage(
+          unlocked: _achievements.unlocked,
+          data: _achievements.data(_cards, bestAnswerStreak: _bestStreak),
+          isDarkMode: _isDarkMode,
+        ),
+      ),
+    );
   }
 
   void _filterCards(String query) {
@@ -222,9 +262,11 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       if (i >= 0) _currentIndex = i;
       _showFront = true;
     });
+    _achievements.cardsAdded++;
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('Card added')));
+    _checkAchievements();
   }
 
   Future<void> _editCurrentCard() async {
@@ -297,11 +339,17 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => QuizPage(cards: _cards, isDarkMode: _isDarkMode),
+        builder: (_) => QuizPage(
+          cards: _cards,
+          isDarkMode: _isDarkMode,
+          onFinished: _achievements.recordQuiz,
+        ),
       ),
     );
     // Quiz answers update each card's review count and accuracy.
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _checkAchievements();
   }
 
   Future<void> _openChallenge() async {
@@ -311,13 +359,16 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
         builder: (_) => ChallengePage(
           cards: _cards,
           isDarkMode: _isDarkMode,
-          bestScore: _challengeBest,
-          onNewBest: (score) => _challengeBest = score,
+          bestScore: _achievements.bestChallengeScore,
+          onNewBest: (_) {}, // recorded by onFinished
+          onFinished: _achievements.recordChallenge,
         ),
       ),
     );
     // Challenge answers update each card's review count and accuracy.
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    setState(() {});
+    _checkAchievements();
   }
 
   void _openStats() {
@@ -339,6 +390,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
           onChanged: () {
             if (mounted) setState(_applyFilter);
           },
+          onCardAdded: () => _achievements.cardsAdded++,
         ),
       ),
     );
@@ -347,6 +399,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
       _showFront = true;
       _applyFilter();
     });
+    _checkAchievements();
   }
 
   void _rateCard(double rating) {
@@ -463,6 +516,8 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
               switch (value) {
                 case 'dark':
                   setState(() => _isDarkMode = !_isDarkMode);
+                case 'achievements':
+                  _openAchievements();
                 case 'info':
                   _showDeveloperInfo();
               }
@@ -476,6 +531,14 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                     _isDarkMode ? Icons.light_mode : Icons.dark_mode,
                   ),
                   title: Text(_isDarkMode ? 'Light mode' : 'Dark mode'),
+                ),
+              ),
+              const PopupMenuItem(
+                value: 'achievements',
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.emoji_events_outlined),
+                  title: Text('Achievements'),
                 ),
               ),
               const PopupMenuItem(

@@ -14,11 +14,19 @@ enum _Stage { setup, question, results }
 ///
 /// Each answer is recorded on the card with [Flashcard.recordReview], so the
 /// review count and accuracy shown on the home screen include quiz results.
+/// [onFinished] gets (correct, total) when a quiz ends; retries of missed
+/// questions are not reported.
 class QuizPage extends StatelessWidget {
   final List<Flashcard> cards;
   final bool isDarkMode;
+  final void Function(int correct, int total)? onFinished;
 
-  const QuizPage({super.key, required this.cards, required this.isDarkMode});
+  const QuizPage({
+    super.key,
+    required this.cards,
+    required this.isDarkMode,
+    this.onFinished,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -26,7 +34,11 @@ class QuizPage extends StatelessWidget {
     // builds (including helper methods using its context) sees this theme.
     return Theme(
       data: pageTheme(dark: isDarkMode, seed: Colors.indigo),
-      child: _QuizView(cards: cards, isDarkMode: isDarkMode),
+      child: _QuizView(
+        cards: cards,
+        isDarkMode: isDarkMode,
+        onFinished: onFinished,
+      ),
     );
   }
 }
@@ -34,8 +46,13 @@ class QuizPage extends StatelessWidget {
 class _QuizView extends StatefulWidget {
   final List<Flashcard> cards;
   final bool isDarkMode;
+  final void Function(int correct, int total)? onFinished;
 
-  const _QuizView({required this.cards, required this.isDarkMode});
+  const _QuizView({
+    required this.cards,
+    required this.isDarkMode,
+    this.onFinished,
+  });
 
   @override
   State<_QuizView> createState() => _QuizPageState();
@@ -78,8 +95,12 @@ class _QuizPageState extends State<_QuizView> {
   List<QuizQuestion> get _missed =>
       _questions.where((q) => !q.isCorrect).toList();
 
-  void _start(List<Flashcard> pool) {
+  /// True while re-asking missed questions (not reported to [onFinished]).
+  bool _isRetry = false;
+
+  void _start(List<Flashcard> pool, {bool retry = false}) {
     setState(() {
+      _isRetry = retry;
       _questions = buildQuiz(pool, widget.cards, count: _questionCount);
       _index = 0;
       _stage = _Stage.question;
@@ -103,6 +124,7 @@ class _QuizPageState extends State<_QuizView> {
     }
     setState(() => _stage = _Stage.results);
     if (_correctCount / _questions.length >= 0.8) _confetti.play();
+    if (!_isRetry) widget.onFinished?.call(_correctCount, _questions.length);
   }
 
   Future<bool> _confirmQuit() async {
@@ -427,7 +449,8 @@ class _QuizPageState extends State<_QuizView> {
             ),
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
-            onPressed: () => _start(missed.map((q) => q.card).toList()),
+            onPressed: () =>
+                _start(missed.map((q) => q.card).toList(), retry: true),
             icon: const Icon(Icons.replay),
             label: Text('Retry missed (${missed.length})'),
           ),

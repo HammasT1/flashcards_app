@@ -17,11 +17,13 @@ enum _Stage { setup, playing, results }
 ///
 /// Answers are recorded on the cards with [Flashcard.recordReview].
 /// [bestScore] is the best so far; [onNewBest] is called when it's beaten.
+/// [onFinished] gets (score, best combo) at the end of every completed run.
 class ChallengePage extends StatelessWidget {
   final List<Flashcard> cards;
   final bool isDarkMode;
   final int bestScore;
   final ValueChanged<int> onNewBest;
+  final void Function(int score, int bestCombo)? onFinished;
 
   const ChallengePage({
     super.key,
@@ -29,6 +31,7 @@ class ChallengePage extends StatelessWidget {
     required this.isDarkMode,
     required this.bestScore,
     required this.onNewBest,
+    this.onFinished,
   });
 
   @override
@@ -42,6 +45,7 @@ class ChallengePage extends StatelessWidget {
         isDarkMode: isDarkMode,
         bestScore: bestScore,
         onNewBest: onNewBest,
+        onFinished: onFinished,
       ),
     );
   }
@@ -52,12 +56,14 @@ class _ChallengeView extends StatefulWidget {
   final bool isDarkMode;
   final int bestScore;
   final ValueChanged<int> onNewBest;
+  final void Function(int score, int bestCombo)? onFinished;
 
   const _ChallengeView({
     required this.cards,
     required this.isDarkMode,
     required this.bestScore,
     required this.onNewBest,
+    this.onFinished,
   });
 
   @override
@@ -212,6 +218,7 @@ class _ChallengePageState extends State<_ChallengeView>
       return;
     }
     setState(() => _stage = _Stage.results);
+    widget.onFinished?.call(_score, _bestCombo);
     if (_score > _best) {
       _best = _score;
       widget.onNewBest(_score);
