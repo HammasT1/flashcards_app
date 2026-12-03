@@ -116,7 +116,7 @@ void main() {
           ),
         ),
       );
-      await tester.pump();
+      await settle(tester);
       expect(
         find.text('1 of ${kAchievements.length} unlocked'),
         findsOneWidget,

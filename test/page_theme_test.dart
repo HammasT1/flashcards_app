@@ -20,7 +20,10 @@ void main() {
     Brightness brightness,
   ) async {
     await tester.pumpWidget(MaterialApp(home: page));
-    await tester.pump();
+    // Let the entrance animations finish.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
     final context = tester.element(find.text(text));
     expect(Theme.of(context).brightness, brightness);
   }

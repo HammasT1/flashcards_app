@@ -132,7 +132,10 @@ void main() {
           home: StatsPage(cards: cards, isDarkMode: false, now: now),
         ),
       );
-      await tester.pump();
+      // Let the entrance animations finish.
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
     }
 
     testWidgets('empty state', (tester) async {

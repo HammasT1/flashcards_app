@@ -1,8 +1,11 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 import 'card_editor_sheet.dart';
 import 'flashcard.dart';
+import 'page_theme.dart';
 
 /// Lists every card so the user can add, edit and delete them.
 ///
@@ -85,15 +88,9 @@ class _ManageCardsPageState extends State<ManageCardsPage> {
   @override
   Widget build(BuildContext context) {
     final dark = widget.isDarkMode;
-    return Theme(
-      data: ThemeData(
-        colorSchemeSeed: Colors.indigo,
-        useMaterial3: true,
-        brightness: dark ? Brightness.dark : Brightness.light,
-        textTheme: GoogleFonts.outfitTextTheme(
-          dark ? ThemeData.dark().textTheme : null,
-        ),
-      ),
+    return PageShell(
+      dark: dark,
+      seed: Colors.indigo,
       child: Builder(
         builder: (context) {
           final scheme = Theme.of(context).colorScheme;
@@ -140,64 +137,72 @@ class _ManageCardsPageState extends State<ManageCardsPage> {
                     itemBuilder: (context, i) {
                       final card = widget.cards[i];
                       return Dismissible(
-                        key: ObjectKey(card),
-                        direction: DismissDirection.endToStart,
-                        onDismissed: (_) => _deleteCard(card),
-                        background: Container(
-                          alignment: Alignment.centerRight,
-                          padding: const EdgeInsets.only(right: 20),
-                          decoration: BoxDecoration(
-                            color: Colors.red.shade400,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Icon(Icons.delete, color: Colors.white),
-                        ),
-                        child: Card(
-                          margin: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            side: BorderSide(
-                              color: card.accentColor.withValues(alpha: 0.4),
-                            ),
-                          ),
-                          child: ListTile(
-                            onTap: () => _editCard(card),
-                            leading: CircleAvatar(
-                              backgroundColor: card.accentColor.withValues(
-                                alpha: 0.18,
+                            key: ObjectKey(card),
+                            direction: DismissDirection.endToStart,
+                            onDismissed: (_) => _deleteCard(card),
+                            background: Container(
+                              alignment: Alignment.centerRight,
+                              padding: const EdgeInsets.only(right: 20),
+                              decoration: BoxDecoration(
+                                color: Colors.red.shade400,
+                                borderRadius: BorderRadius.circular(14),
                               ),
-                              child: Text(
-                                card.category.isEmpty
-                                    ? '?'
-                                    : card.category[0].toUpperCase(),
-                                style: TextStyle(
-                                  color: card.accentColor,
-                                  fontWeight: FontWeight.w700,
+                              child: const Icon(
+                                Icons.delete,
+                                color: Colors.white,
+                              ),
+                            ),
+                            child: Card(
+                              margin: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                side: BorderSide(
+                                  color: card.accentColor.withValues(
+                                    alpha: 0.4,
+                                  ),
+                                ),
+                              ),
+                              child: ListTile(
+                                onTap: () => _editCard(card),
+                                leading: CircleAvatar(
+                                  backgroundColor: card.accentColor.withValues(
+                                    alpha: 0.18,
+                                  ),
+                                  child: Text(
+                                    card.category.isEmpty
+                                        ? '?'
+                                        : card.category[0].toUpperCase(),
+                                    style: TextStyle(
+                                      color: card.accentColor,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                                title: Text(
+                                  card.question,
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                subtitle: Text(
+                                  '${card.answer}\n${card.category}',
+                                  maxLines: 2,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                isThreeLine: true,
+                                trailing: IconButton(
+                                  tooltip: 'Edit',
+                                  icon: const Icon(Icons.edit_outlined),
+                                  onPressed: () => _editCard(card),
                                 ),
                               ),
                             ),
-                            title: Text(
-                              card.question,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            subtitle: Text(
-                              '${card.answer}\n${card.category}',
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                            isThreeLine: true,
-                            trailing: IconButton(
-                              tooltip: 'Edit',
-                              icon: const Icon(Icons.edit_outlined),
-                              onPressed: () => _editCard(card),
-                            ),
-                          ),
-                        ),
-                      );
+                          )
+                          .animate()
+                          .fadeIn(delay: (min(i, 10) * 50).ms, duration: 300.ms)
+                          .slideX(begin: 0.15, curve: Curves.easeOutCubic);
                     },
                   ),
           );

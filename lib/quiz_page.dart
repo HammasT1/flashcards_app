@@ -1,6 +1,7 @@
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'answer_option_tile.dart';
@@ -32,8 +33,9 @@ class QuizPage extends StatelessWidget {
   Widget build(BuildContext context) {
     // The theme is applied above the stateful view so that everything it
     // builds (including helper methods using its context) sees this theme.
-    return Theme(
-      data: pageTheme(dark: isDarkMode, seed: Colors.indigo),
+    return PageShell(
+      dark: isDarkMode,
+      seed: Colors.indigo,
       child: _QuizView(
         cards: cards,
         isDarkMode: isDarkMode,
@@ -207,7 +209,10 @@ class _QuizPageState extends State<_QuizView> {
       key: const ValueKey('setup'),
       padding: const EdgeInsets.all(20),
       children: [
-        Icon(Icons.quiz_outlined, size: 56, color: scheme.primary),
+        Icon(Icons.quiz_outlined, size: 56, color: scheme.primary)
+            .animate()
+            .scaleXY(begin: 0.4, duration: 700.ms, curve: Curves.elasticOut)
+            .fadeIn(duration: 250.ms),
         const SizedBox(height: 8),
         Text(
           'Multiple choice',
@@ -288,53 +293,59 @@ class _QuizPageState extends State<_QuizView> {
             padding: const EdgeInsets.all(20),
             children: [
               Card(
-                elevation: 0,
-                color: q.card.accentColor.withValues(alpha: 0.12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(
-                    color: q.card.accentColor.withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      Text(
-                        q.card.category,
-                        style: TextStyle(
-                          color: q.card.accentColor,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    elevation: 0,
+                    color: q.card.accentColor.withValues(alpha: 0.12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(
+                        color: q.card.accentColor.withValues(alpha: 0.4),
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        q.card.question,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.outfit(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          Text(
+                            q.card.category,
+                            style: TextStyle(
+                              color: q.card.accentColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            q.card.question,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.outfit(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                    ),
+                  )
+                  .animate()
+                  .fadeIn(duration: 300.ms)
+                  .scaleXY(begin: 0.92, curve: Curves.easeOutBack),
               const SizedBox(height: 20),
               for (var i = 0; i < q.options.length; i++) ...[
                 AnswerOptionTile(
-                  label: String.fromCharCode(65 + i), // A, B, C, D
-                  text: q.options[i],
-                  state: !q.isAnswered
-                      ? AnswerState.idle
-                      : i == q.correctIndex
-                      ? AnswerState.correct
-                      : i == q.selectedIndex
-                      ? AnswerState.wrong
-                      : AnswerState.dimmed,
-                  onTap: () => _answer(i),
-                ),
+                      label: String.fromCharCode(65 + i), // A, B, C, D
+                      text: q.options[i],
+                      state: !q.isAnswered
+                          ? AnswerState.idle
+                          : i == q.correctIndex
+                          ? AnswerState.correct
+                          : i == q.selectedIndex
+                          ? AnswerState.wrong
+                          : AnswerState.dimmed,
+                      onTap: () => _answer(i),
+                    )
+                    .animate()
+                    .fadeIn(delay: (120 + 70 * i).ms, duration: 300.ms)
+                    .slideX(begin: 0.2, curve: Curves.easeOutCubic),
                 const SizedBox(height: 10),
               ],
             ],
@@ -389,19 +400,31 @@ class _QuizPageState extends State<_QuizView> {
             child: Stack(
               fit: StackFit.expand,
               children: [
-                CircularProgressIndicator(
-                  value: total == 0 ? 0 : correct / total,
-                  strokeWidth: 10,
-                  backgroundColor: scheme.surfaceContainerHighest,
-                  color: percent >= 50 ? Colors.green : Colors.orange,
+                // Ring fills and the percentage counts up.
+                TweenAnimationBuilder<double>(
+                  tween: Tween(end: total == 0 ? 0 : correct / total),
+                  duration: const Duration(milliseconds: 1100),
+                  curve: Curves.easeOutCubic,
+                  builder: (context, v, _) => CircularProgressIndicator(
+                    value: v,
+                    strokeWidth: 10,
+                    strokeCap: StrokeCap.round,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                    color: percent >= 50 ? Colors.green : Colors.orange,
+                  ),
                 ),
                 Center(
-                  child: Text(
-                    '$percent%',
-                    style: GoogleFonts.outfit(
-                      fontSize: 34,
-                      fontWeight: FontWeight.w700,
-                      color: scheme.onSurface,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: percent.toDouble()),
+                    duration: const Duration(milliseconds: 1100),
+                    curve: Curves.easeOutCubic,
+                    builder: (context, v, _) => Text(
+                      '${v.round()}%',
+                      style: GoogleFonts.outfit(
+                        fontSize: 34,
+                        fontWeight: FontWeight.w700,
+                        color: scheme.onSurface,
+                      ),
                     ),
                   ),
                 ),
@@ -425,28 +448,32 @@ class _QuizPageState extends State<_QuizView> {
         if (missed.isNotEmpty) ...[
           Text('Missed', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
-          for (final q in missed)
+          for (final (i, q) in missed.indexed)
             Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                title: Text(q.card.question),
-                subtitle: Text.rich(
-                  TextSpan(
-                    children: [
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    title: Text(q.card.question),
+                    subtitle: Text.rich(
                       TextSpan(
-                        text: 'Your answer: ${q.options[q.selectedIndex!]}\n',
-                        style: const TextStyle(color: Colors.red),
+                        children: [
+                          TextSpan(
+                            text:
+                                'Your answer: ${q.options[q.selectedIndex!]}\n',
+                            style: const TextStyle(color: Colors.red),
+                          ),
+                          TextSpan(
+                            text: 'Correct: ${q.card.answer}',
+                            style: TextStyle(color: Colors.green.shade700),
+                          ),
+                        ],
                       ),
-                      TextSpan(
-                        text: 'Correct: ${q.card.answer}',
-                        style: TextStyle(color: Colors.green.shade700),
-                      ),
-                    ],
+                    ),
+                    isThreeLine: true,
                   ),
-                ),
-                isThreeLine: true,
-              ),
-            ),
+                )
+                .animate()
+                .fadeIn(delay: (300 + 60 * i).ms, duration: 300.ms)
+                .slideY(begin: 0.3),
           const SizedBox(height: 8),
           FilledButton.tonalIcon(
             onPressed: () =>

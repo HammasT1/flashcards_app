@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 
 /// How an answer option looks: before answering, or after (correct answer,
 /// the user's wrong pick, or another option).
@@ -37,7 +38,8 @@ class AnswerOptionTile extends StatelessWidget {
       AnswerState.idle => (scheme.outline, Colors.transparent, null),
     };
 
-    return Opacity(
+    final tile = AnimatedOpacity(
+      duration: const Duration(milliseconds: 250),
       opacity: state == AnswerState.dimmed ? 0.55 : 1,
       child: Material(
         color: fill,
@@ -74,5 +76,19 @@ class AnswerOptionTile extends StatelessWidget {
         ),
       ),
     );
+
+    // The right answer pulses, a wrong pick shakes. Keyed on the state so
+    // each reveal plays once.
+    return switch (state) {
+      AnswerState.correct =>
+        tile
+            .animate(key: const ValueKey('correct'))
+            .scaleXY(end: 1.04, duration: 160.ms, curve: Curves.easeOut)
+            .then()
+            .scaleXY(end: 1 / 1.04, duration: 260.ms, curve: Curves.elasticOut),
+      AnswerState.wrong =>
+        tile.animate(key: const ValueKey('wrong')).shakeX(hz: 5, amount: 6),
+      _ => tile,
+    };
   }
 }

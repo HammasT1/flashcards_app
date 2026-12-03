@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'flashcard.dart';
@@ -83,8 +84,9 @@ class StatsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: pageTheme(dark: isDarkMode, seed: Colors.indigo),
+    return PageShell(
+      dark: isDarkMode,
+      seed: Colors.indigo,
       child: _StatsView(stats: StudyStats(cards, now: now)),
     );
   }
@@ -131,12 +133,14 @@ class _StatsView extends StatelessWidget {
           Row(
             children: [
               _StatTile(
+                order: 0,
                 icon: Icons.repeat,
                 value: '${s.totalReviews}',
                 label: 'Total reviews',
                 caption: '${s.reviewsToday} today',
               ),
               _StatTile(
+                order: 1,
                 icon: Icons.track_changes,
                 value: s.totalReviews == 0
                     ? '—'
@@ -149,12 +153,14 @@ class _StatsView extends StatelessWidget {
           Row(
             children: [
               _StatTile(
+                order: 2,
                 icon: Icons.local_fire_department_outlined,
                 value: '${s.studyStreak}',
                 label: 'Day streak',
                 caption: s.studyStreak == 1 ? 'day in a row' : 'days in a row',
               ),
               _StatTile(
+                order: 3,
                 icon: Icons.workspace_premium_outlined,
                 value: '$mastered/${s.cards.length}',
                 label: 'Mastered',
@@ -166,21 +172,25 @@ class _StatsView extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           _Section(
+            order: 0,
             title: 'Activity',
             subtitle:
                 'Reviews per day, last 12 weeks. Tap a square for details.',
             child: _Heatmap(stats: s),
           ),
           _Section(
+            order: 1,
             title: 'Reviews per day',
             subtitle: 'Last 14 days. Tap a bar for details.',
             child: _DailyColumns(days: s.lastDays(14)),
           ),
           _Section(
+            order: 2,
             title: 'Accuracy by category',
             child: _CategoryMeters(categories: s.categories),
           ),
           _Section(
+            order: 3,
             title: 'Needs practice',
             subtitle: 'Lowest accuracy, reviewed at least twice.',
             child: _HardestList(cards: s.hardestCards()),
@@ -199,57 +209,68 @@ class _StatTile extends StatelessWidget {
   final String label;
   final String caption;
 
+  /// Position in the entrance stagger.
+  final int order;
+
   const _StatTile({
     required this.icon,
     required this.value,
     required this.label,
     required this.caption,
+    this.order = 0,
   });
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Expanded(
-      child: Card(
-        elevation: 0,
-        color: scheme.surfaceContainerHigh,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(icon, size: 18, color: scheme.primary),
-                  const SizedBox(width: 6),
-                  Flexible(
-                    child: Text(
-                      label,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(color: scheme.onSurfaceVariant),
-                    ),
+      child:
+          Card(
+                elevation: 0,
+                color: scheme.surfaceContainerHigh,
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(icon, size: 18, color: scheme.primary),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              label,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(color: scheme.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        value,
+                        style: GoogleFonts.outfit(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                      Text(
+                        caption,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                value,
-                style: GoogleFonts.outfit(
-                  fontSize: 28,
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
                 ),
-              ),
-              Text(
-                caption,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
-      ),
+              )
+              .animate()
+              .fadeIn(delay: (70 * order).ms, duration: 350.ms)
+              .scaleXY(begin: 0.85, curve: Curves.easeOutBack),
     );
   }
 }
@@ -258,38 +279,47 @@ class _Section extends StatelessWidget {
   final String title;
   final String? subtitle;
   final Widget child;
+  final int order;
 
-  const _Section({required this.title, this.subtitle, required this.child});
+  const _Section({
+    required this.title,
+    this.subtitle,
+    required this.child,
+    this.order = 0,
+  });
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Card(
-      elevation: 0,
-      color: theme.colorScheme.surfaceContainerLow,
-      margin: const EdgeInsets.only(top: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(title, style: theme.textTheme.titleMedium),
-            if (subtitle != null) ...[
-              const SizedBox(height: 2),
-              Text(
-                subtitle!,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const SizedBox(height: 14),
-            child,
-          ],
-        ),
-      ),
-    );
+          elevation: 0,
+          color: theme.colorScheme.surfaceContainerLow,
+          margin: const EdgeInsets.only(top: 12),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.titleMedium),
+                if (subtitle != null) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: theme.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 14),
+                child,
+              ],
+            ),
+          ),
+        )
+        .animate()
+        .fadeIn(delay: (250 + 90 * order).ms, duration: 400.ms)
+        .slideY(begin: 0.15, curve: Curves.easeOutCubic);
   }
 }
 
@@ -381,13 +411,20 @@ class _Heatmap extends StatelessWidget {
                     for (var week = 0; week < _weeks; week++)
                       Padding(
                         padding: const EdgeInsets.only(right: _gap),
-                        child: dayCell(
-                          DateTime(
-                            start.year,
-                            start.month,
-                            start.day + week * 7 + row,
-                          ),
-                        ),
+                        child:
+                            dayCell(
+                                  DateTime(
+                                    start.year,
+                                    start.month,
+                                    start.day + week * 7 + row,
+                                  ),
+                                )
+                                .animate()
+                                .fadeIn(
+                                  delay: (350 + 30 * week + 15 * row).ms,
+                                  duration: 250.ms,
+                                )
+                                .scaleXY(begin: 0.4, curve: Curves.easeOutBack),
                       ),
                   ],
                 ),
@@ -459,7 +496,7 @@ class _DailyColumns extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
-                  for (final d in days)
+                  for (final (i, d) in days.indexed)
                     Expanded(
                       child: Tooltip(
                         triggerMode: TooltipTriggerMode.tap,
@@ -474,12 +511,23 @@ class _DailyColumns extends StatelessWidget {
                           padding: const EdgeInsets.symmetric(horizontal: 1),
                           child: d.total == 0
                               ? null
-                              : Container(
-                                  height: d.total / maxTotal * _height,
-                                  decoration: BoxDecoration(
-                                    color: viz.bar,
-                                    borderRadius: const BorderRadius.vertical(
-                                      top: Radius.circular(4),
+                              : TweenAnimationBuilder<double>(
+                                  // Bars grow up from the baseline.
+                                  tween: Tween(
+                                    begin: 0,
+                                    end: d.total / maxTotal * _height,
+                                  ),
+                                  duration: Duration(
+                                    milliseconds: 600 + 30 * i,
+                                  ),
+                                  curve: Curves.easeOutBack,
+                                  builder: (context, h, _) => Container(
+                                    height: h.clamp(0, _height),
+                                    decoration: BoxDecoration(
+                                      color: viz.bar,
+                                      borderRadius: const BorderRadius.vertical(
+                                        top: Radius.circular(4),
+                                      ),
                                     ),
                                   ),
                                 ),
@@ -618,12 +666,17 @@ class _CategoryMeters extends StatelessWidget {
                     height: 8,
                     color: viz.track,
                     alignment: Alignment.centerLeft,
-                    child: FractionallySizedBox(
-                      widthFactor: c.accuracy,
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: viz.bar,
-                          borderRadius: BorderRadius.circular(4),
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(begin: 0, end: c.accuracy),
+                      duration: const Duration(milliseconds: 900),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, f, _) => FractionallySizedBox(
+                        widthFactor: f,
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: viz.bar,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
                         ),
                       ),
                     ),

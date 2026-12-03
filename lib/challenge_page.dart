@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:confetti/confetti.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'answer_option_tile.dart';
@@ -38,8 +39,9 @@ class ChallengePage extends StatelessWidget {
   Widget build(BuildContext context) {
     // The theme is applied above the stateful view so that everything it
     // builds (including helper methods using its context) sees this theme.
-    return Theme(
-      data: pageTheme(dark: isDarkMode, seed: Colors.deepOrange),
+    return PageShell(
+      dark: isDarkMode,
+      seed: Colors.deepOrange,
       child: _ChallengeView(
         cards: cards,
         isDarkMode: isDarkMode,
@@ -346,7 +348,11 @@ class _ChallengePageState extends State<_ChallengeView>
     return ListView(
       padding: const EdgeInsets.all(20),
       children: [
-        Icon(Icons.timer_outlined, size: 56, color: scheme.primary),
+        Icon(Icons.timer_outlined, size: 56, color: scheme.primary)
+            .animate()
+            .rotate(begin: -0.15, duration: 700.ms, curve: Curves.elasticOut)
+            .scaleXY(begin: 0.4, duration: 700.ms, curve: Curves.elasticOut)
+            .fadeIn(duration: 250.ms),
         const SizedBox(height: 8),
         Text(
           'Beat the clock',
@@ -463,13 +469,20 @@ class _ChallengePageState extends State<_ChallengeView>
               const SizedBox(width: 10),
               SizedBox(
                 width: 34,
-                child: Text(
-                  '${secondsLeft}s',
-                  textAlign: TextAlign.end,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 16,
-                    color: color,
+                child: Transform.scale(
+                  // Pulse once per second in the last 3 seconds.
+                  scale: secondsLeft <= 3 && left > 0
+                      ? 1 + 0.25 * (1 - ((_seconds * left) % 1))
+                      : 1,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '${secondsLeft}s',
+                    textAlign: TextAlign.end,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 16,
+                      color: color,
+                    ),
                   ),
                 ),
               ),
@@ -488,6 +501,7 @@ class _ChallengePageState extends State<_ChallengeView>
         : null;
 
     return Column(
+      key: ValueKey('q$_index'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _buildTimerBar(),
@@ -502,16 +516,23 @@ class _ChallengePageState extends State<_ChallengeView>
                       fontWeight: FontWeight.w700,
                       fontSize: 16,
                     ),
-                  )
+                  ).animate().shakeX(hz: 4, amount: 5).fadeIn(duration: 150.ms)
                 : lastPoints != null && lastPoints > 0
                 ? Text(
-                    '+$lastPoints${_combo >= 2 ? '   🔥 x$_combo' : ''}',
-                    style: TextStyle(
-                      color: Colors.green.shade600,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 16,
-                    ),
-                  )
+                        '+$lastPoints${_combo >= 2 ? '   🔥 x$_combo' : ''}',
+                        style: TextStyle(
+                          color: Colors.green.shade600,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      )
+                      .animate()
+                      .scaleXY(
+                        begin: 0.3,
+                        duration: 450.ms,
+                        curve: Curves.elasticOut,
+                      )
+                      .slideY(begin: 0.6, end: 0, duration: 250.ms)
                 : _combo >= 2
                 ? Text(
                     '🔥 x$_combo combo',
@@ -525,53 +546,59 @@ class _ChallengePageState extends State<_ChallengeView>
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
             children: [
               Card(
-                elevation: 0,
-                color: q.card.accentColor.withValues(alpha: 0.12),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: BorderSide(
-                    color: q.card.accentColor.withValues(alpha: 0.4),
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      Text(
-                        q.card.category,
-                        style: TextStyle(
-                          color: q.card.accentColor,
-                          fontWeight: FontWeight.w600,
-                        ),
+                    elevation: 0,
+                    color: q.card.accentColor.withValues(alpha: 0.12),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(
+                        color: q.card.accentColor.withValues(alpha: 0.4),
                       ),
-                      const SizedBox(height: 10),
-                      Text(
-                        q.card.question,
-                        textAlign: TextAlign.center,
-                        style: GoogleFonts.outfit(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w700,
-                          color: scheme.onSurface,
-                        ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        children: [
+                          Text(
+                            q.card.category,
+                            style: TextStyle(
+                              color: q.card.accentColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            q.card.question,
+                            textAlign: TextAlign.center,
+                            style: GoogleFonts.outfit(
+                              fontSize: 22,
+                              fontWeight: FontWeight.w700,
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                ),
-              ),
+                    ),
+                  )
+                  .animate()
+                  .fadeIn(duration: 220.ms)
+                  .scaleXY(begin: 0.9, curve: Curves.easeOutBack),
               const SizedBox(height: 20),
               for (var i = 0; i < q.options.length; i++) ...[
                 AnswerOptionTile(
-                  label: String.fromCharCode(65 + i),
-                  text: q.options[i],
-                  state: !q.isAnswered
-                      ? AnswerState.idle
-                      : i == q.correctIndex
-                      ? AnswerState.correct
-                      : i == q.selectedIndex
-                      ? AnswerState.wrong
-                      : AnswerState.dimmed,
-                  onTap: () => _answer(i),
-                ),
+                      label: String.fromCharCode(65 + i),
+                      text: q.options[i],
+                      state: !q.isAnswered
+                          ? AnswerState.idle
+                          : i == q.correctIndex
+                          ? AnswerState.correct
+                          : i == q.selectedIndex
+                          ? AnswerState.wrong
+                          : AnswerState.dimmed,
+                      onTap: () => _answer(i),
+                    )
+                    .animate()
+                    .fadeIn(delay: (60 * i).ms, duration: 220.ms)
+                    .slideX(begin: 0.2, curve: Curves.easeOutCubic),
                 const SizedBox(height: 10),
               ],
             ],
@@ -627,37 +654,46 @@ class _ChallengePageState extends State<_ChallengeView>
     final isNewBest = _score > _bestBefore;
     final missed = _questions.where((q) => !q.isCorrect).toList();
 
+    var statCount = 0;
     Widget stat(IconData icon, String value, String label, Color color) {
+      final order = statCount++;
       return Expanded(
-        child: Card(
-          elevation: 0,
-          color: color.withValues(alpha: 0.12),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-            child: Column(
-              children: [
-                Icon(icon, color: color),
-                const SizedBox(height: 4),
-                Text(
-                  value,
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.w700,
-                    color: color,
+        child:
+            Card(
+                  elevation: 0,
+                  color: color.withValues(alpha: 0.12),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      vertical: 14,
+                      horizontal: 6,
+                    ),
+                    child: Column(
+                      children: [
+                        Icon(icon, color: color),
+                        const SizedBox(height: 4),
+                        Text(
+                          value,
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: color,
+                          ),
+                        ),
+                        Text(
+                          label,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: scheme.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
+                )
+                .animate()
+                .fadeIn(delay: (250 + 90 * order).ms, duration: 300.ms)
+                .scaleXY(begin: 0.7, curve: Curves.easeOutBack),
       );
     }
 
@@ -671,14 +707,23 @@ class _ChallengePageState extends State<_ChallengeView>
               label: Text('New best score!'),
             ),
           ),
-        Text(
-          '$_score',
-          textAlign: TextAlign.center,
-          style: GoogleFonts.outfit(
-            fontSize: 64,
-            fontWeight: FontWeight.w800,
-            color: scheme.primary,
+        TweenAnimationBuilder<double>(
+          tween: Tween(begin: 0, end: _score.toDouble()),
+          duration: const Duration(milliseconds: 900),
+          curve: Curves.easeOutCubic,
+          builder: (context, v, _) => Text(
+            '${v.round()}',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.outfit(
+              fontSize: 64,
+              fontWeight: FontWeight.w800,
+              color: scheme.primary,
+            ),
           ),
+        ).animate().scaleXY(
+          begin: 0.6,
+          duration: 600.ms,
+          curve: Curves.easeOutBack,
         ),
         Text(
           'points',
@@ -721,30 +766,33 @@ class _ChallengePageState extends State<_ChallengeView>
         if (missed.isNotEmpty) ...[
           Text('Missed', style: theme.textTheme.titleMedium),
           const SizedBox(height: 8),
-          for (final q in missed)
+          for (final (i, q) in missed.indexed)
             Card(
-              margin: const EdgeInsets.only(bottom: 8),
-              child: ListTile(
-                title: Text(q.card.question),
-                subtitle: Text.rich(
-                  TextSpan(
-                    children: [
+                  margin: const EdgeInsets.only(bottom: 8),
+                  child: ListTile(
+                    title: Text(q.card.question),
+                    subtitle: Text.rich(
                       TextSpan(
-                        text: q.timedOut
-                            ? 'Time ran out\n'
-                            : 'Your answer: ${q.options[q.selectedIndex!]}\n',
-                        style: const TextStyle(color: Colors.red),
+                        children: [
+                          TextSpan(
+                            text: q.timedOut
+                                ? 'Time ran out\n'
+                                : 'Your answer: ${q.options[q.selectedIndex!]}\n',
+                            style: const TextStyle(color: Colors.red),
+                          ),
+                          TextSpan(
+                            text: 'Correct: ${q.card.answer}',
+                            style: TextStyle(color: Colors.green.shade700),
+                          ),
+                        ],
                       ),
-                      TextSpan(
-                        text: 'Correct: ${q.card.answer}',
-                        style: TextStyle(color: Colors.green.shade700),
-                      ),
-                    ],
+                    ),
+                    isThreeLine: true,
                   ),
-                ),
-                isThreeLine: true,
-              ),
-            ),
+                )
+                .animate()
+                .fadeIn(delay: (400 + 60 * i).ms, duration: 300.ms)
+                .slideY(begin: 0.3),
           const SizedBox(height: 8),
         ],
         FilledButton.icon(

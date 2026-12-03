@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'achievements.dart';
@@ -35,8 +36,9 @@ class AchievementsPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Theme(
-      data: pageTheme(dark: isDarkMode, seed: Colors.amber),
+    return PageShell(
+      dark: isDarkMode,
+      seed: Colors.amber,
       child: Builder(builder: _build),
     );
   }
@@ -65,49 +67,57 @@ class AchievementsPage extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
         children: [
           Card(
-            elevation: 0,
-            color: scheme.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.emoji_events,
-                    size: 40,
-                    color: scheme.onPrimaryContainer,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          '$done of $total unlocked',
-                          style: GoogleFonts.outfit(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w700,
-                            color: scheme.onPrimaryContainer,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: done / total,
-                            minHeight: 8,
-                            color: scheme.primary,
-                            backgroundColor: scheme.surface.withValues(
-                              alpha: 0.6,
+                elevation: 0,
+                color: scheme.primaryContainer,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.emoji_events,
+                        size: 40,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '$done of $total unlocked',
+                              style: GoogleFonts.outfit(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700,
+                                color: scheme.onPrimaryContainer,
+                              ),
                             ),
-                          ),
+                            const SizedBox(height: 8),
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(4),
+                              child: TweenAnimationBuilder<double>(
+                                tween: Tween(begin: 0, end: done / total),
+                                duration: const Duration(milliseconds: 1000),
+                                curve: Curves.easeOutCubic,
+                                builder: (context, v, _) =>
+                                    LinearProgressIndicator(
+                                      value: v,
+                                      minHeight: 8,
+                                      color: scheme.primary,
+                                      backgroundColor: scheme.surface
+                                          .withValues(alpha: 0.6),
+                                    ),
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-            ),
-          ),
+                ),
+              )
+              .animate()
+              .fadeIn(duration: 350.ms)
+              .slideY(begin: -0.2, curve: Curves.easeOutCubic),
           const SizedBox(height: 12),
           LayoutBuilder(
             builder: (context, constraints) {
@@ -133,6 +143,15 @@ class AchievementsPage extends StatelessWidget {
                               Expanded(
                                 child: j < sorted.length
                                     ? tile(sorted[j])
+                                          .animate()
+                                          .fadeIn(
+                                            delay: (150 + 50 * j).ms,
+                                            duration: 300.ms,
+                                          )
+                                          .scaleXY(
+                                            begin: 0.6,
+                                            curve: Curves.easeOutBack,
+                                          )
                                     : const SizedBox(),
                               ),
                             ],
@@ -189,10 +208,16 @@ class _BadgeTile extends StatelessWidget {
                     backgroundColor: isUnlocked
                         ? gold.withValues(alpha: 0.2)
                         : scheme.outlineVariant.withValues(alpha: 0.4),
-                    child: Icon(
-                      isUnlocked ? a.icon : Icons.lock_outline,
-                      color: isUnlocked ? gold : scheme.outline,
-                    ),
+                    child: isUnlocked
+                        // Unlocked badges catch the light every few seconds.
+                        ? Icon(a.icon, color: gold)
+                              .animate(onPlay: (c) => c.repeat())
+                              .shimmer(
+                                delay: 2200.ms,
+                                duration: 1200.ms,
+                                color: Colors.white,
+                              )
+                        : Icon(Icons.lock_outline, color: scheme.outline),
                   ),
                   const Spacer(),
                   if (isUnlocked)
