@@ -5,7 +5,7 @@
 <br/>
 
 [![CI](https://github.com/HammasT1/flashcards_app/actions/workflows/ci.yml/badge.svg)](https://github.com/HammasT1/flashcards_app/actions/workflows/ci.yml)
-[![Build APK](https://github.com/HammasT1/flashcards_app/actions/workflows/release.yml/badge.svg)](https://github.com/HammasT1/flashcards_app/actions/workflows/release.yml)
+[![Downloads](https://img.shields.io/github/downloads/HammasT1/flashcards_app/total?color=00A86B&label=downloads)](https://github.com/HammasT1/flashcards_app/releases)
 [![Release](https://img.shields.io/github/v/release/HammasT1/flashcards_app?style=flat&color=D500F9&label=release)](https://github.com/HammasT1/flashcards_app/releases/latest)
 <br/>
 ![Flutter](https://img.shields.io/badge/Flutter-3.47-3D5AFE?logo=flutter&logoColor=white)
@@ -19,6 +19,17 @@
   <img src="https://img.shields.io/badge/Download%20APK-latest%20release-3D5AFE?style=for-the-badge&logo=android&logoColor=white" alt="Download the latest APK"/>
 </a>
 
+<br/><br/>
+
+<b>
+<a href="#-features">Features</a> ·
+<a href="#-screenshots">Screenshots</a> ·
+<a href="#-install-on-android">Install</a> ·
+<a href="#%EF%B8%8F-getting-started">Getting started</a> ·
+<a href="#-releases">Releases</a> ·
+<a href="#-tech-stack">Tech stack</a>
+</b>
+
 </div>
 
 <img src="docs/divider.svg" width="100%" alt=""/>
@@ -29,21 +40,20 @@
 
 <table>
   <tr>
-    <td width="300" align="center">
-      <img src="docs/demo.gif" width="280" alt="Demo: flipping a card, swiping to the next one and marking it correct"/>
+    <td width="300" align="center" valign="top">
+      <img src="docs/demo.gif" width="270" alt="Demo: flipping a card, swiping to the next one and marking it correct"/>
+      <br/><sub><i>Flip, swipe, mark correct, unlock a badge</i></sub>
     </td>
-    <td>
+    <td valign="top">
 
 ### Study the way you like
 
-| | |
-|---|---|
-| 🃏 **Swipe & flip** | Drag cards left or right, tap for a 3D flip to the answer |
-| ✅ **Mark answers** | Correct throws the card away with a green glow, incorrect shakes it |
-| 🔥 **Live streaks** | Streak, best streak and score update as you go |
-| 🔎 **Search** | Filter the deck by question, answer or category |
-| ⭐ **Organise** | Favourites, difficulty labels, star ratings and shuffle |
-| 🌗 **Dark mode** | Every screen has a light and a dark look |
+- 🃏 **Swipe & flip:** drag cards left or right, tap for a 3D flip to the answer
+- ✅ **Mark answers:** correct throws the card away with a green glow, incorrect shakes it
+- 🔥 **Live streaks:** streak, best streak and score update as you go
+- 🔎 **Search:** filter the deck by question, answer or category
+- ⭐ **Organise:** favourites, difficulty labels, star ratings and shuffle
+- 🌗 **Dark mode:** every screen has a light and a dark look
 
 </td>
   </tr>
@@ -102,25 +112,24 @@ Drifting aurora backgrounds, frosted glass, springy buttons, counters that count
 
 ## 📸 Screenshots
 
-<div align="center">
-
-**Light**
-
-<img src="docs/screenshots/home-light.png" width="18%" alt="Home screen, light mode"/>&nbsp;
-<img src="docs/screenshots/quiz-light.png" width="18%" alt="Quiz question answered correctly"/>&nbsp;
-<img src="docs/screenshots/challenge-light.png" width="18%" alt="Timed challenge in progress"/>&nbsp;
-<img src="docs/screenshots/stats-light.png" width="18%" alt="Study stats"/>&nbsp;
-<img src="docs/screenshots/achievements-light.png" width="18%" alt="Achievements"/>
-
-**Dark**
-
-<img src="docs/screenshots/home-dark.png" width="18%" alt="Home screen, dark mode"/>&nbsp;
-<img src="docs/screenshots/quiz-dark.png" width="18%" alt="Quiz setup, dark mode"/>&nbsp;
-<img src="docs/screenshots/manage-dark.png" width="18%" alt="Manage cards, dark mode"/>&nbsp;
-<img src="docs/screenshots/stats-dark.png" width="18%" alt="Study stats, dark mode"/>&nbsp;
-<img src="docs/screenshots/achievements-dark.png" width="18%" alt="Achievements, dark mode"/>
-
-</div>
+<table align="center">
+  <tr><th colspan="5">☀️ Light</th></tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/home-light.png" width="150" alt="Home, light mode"/><br/><sub>Home</sub></td>
+    <td align="center"><img src="docs/screenshots/quiz-light.png" width="150" alt="Quiz, light mode"/><br/><sub>Quiz</sub></td>
+    <td align="center"><img src="docs/screenshots/challenge-light.png" width="150" alt="Timed challenge, light mode"/><br/><sub>Challenge</sub></td>
+    <td align="center"><img src="docs/screenshots/stats-light.png" width="150" alt="Stats, light mode"/><br/><sub>Stats</sub></td>
+    <td align="center"><img src="docs/screenshots/achievements-light.png" width="150" alt="Achievements, light mode"/><br/><sub>Achievements</sub></td>
+  </tr>
+  <tr><th colspan="5">🌙 Dark</th></tr>
+  <tr>
+    <td align="center"><img src="docs/screenshots/home-dark.png" width="150" alt="Home, dark mode"/><br/><sub>Home</sub></td>
+    <td align="center"><img src="docs/screenshots/quiz-dark.png" width="150" alt="Quiz setup, dark mode"/><br/><sub>Quiz setup</sub></td>
+    <td align="center"><img src="docs/screenshots/manage-dark.png" width="150" alt="Manage cards, dark mode"/><br/><sub>Manage cards</sub></td>
+    <td align="center"><img src="docs/screenshots/stats-dark.png" width="150" alt="Stats, dark mode"/><br/><sub>Stats</sub></td>
+    <td align="center"><img src="docs/screenshots/achievements-dark.png" width="150" alt="Achievements, dark mode"/><br/><sub>Achievements</sub></td>
+  </tr>
+</table>
 
 <img src="docs/divider.svg" width="100%" alt=""/>
 
@@ -138,6 +147,17 @@ The colours used across the app, from the home screen gradients to the answer bu
 | ![](https://img.shields.io/badge/-%20%20%20%20-070A18?style=flat-square) | Midnight | `#070A18` | Dark mode background |
 
 Text uses the [Outfit](https://fonts.google.com/specimen/Outfit) typeface via `google_fonts`.
+
+<img src="docs/divider.svg" width="100%" alt=""/>
+
+## 📲 Install on Android
+
+1. Open the [latest release](https://github.com/HammasT1/flashcards_app/releases/latest) on your phone.
+2. Download the `flashcards-<version>.apk` file under **Assets**.
+3. Open it and allow installs from your browser or file manager when Android asks.
+
+> [!NOTE]
+> The app is not on the Play Store yet, so Android shows a warning for apps from outside it. Your cards and progress currently reset when the app is closed; saving them is next on the [roadmap](#%EF%B8%8F-roadmap).
 
 <img src="docs/divider.svg" width="100%" alt=""/>
 
@@ -204,6 +224,20 @@ Then add these repository secrets under **Settings → Secrets and variables →
 For local signed builds, create `android/key.properties` with `storeFile`, `storePassword`, `keyAlias` and `keyPassword`. It is git-ignored, and so are keystore files.
 
 </details>
+
+<img src="docs/divider.svg" width="100%" alt=""/>
+
+## 🧰 Tech stack
+
+| Package | Used for |
+|---|---|
+| [Flutter](https://flutter.dev) · Material 3 | UI framework and design system |
+| [`flutter_animate`](https://pub.dev/packages/flutter_animate) | Entrances, staggers, shimmers and shakes |
+| [`confetti`](https://pub.dev/packages/confetti) | Celebrations when you finish the deck or unlock an achievement |
+| [`google_fonts`](https://pub.dev/packages/google_fonts) | The Outfit typeface |
+| [`font_awesome_flutter`](https://pub.dev/packages/font_awesome_flutter) | Icons on the developer info screen |
+| [`url_launcher`](https://pub.dev/packages/url_launcher) | Opening developer links |
+| GitHub Actions | Tests on every push, APK builds on every tag |
 
 <img src="docs/divider.svg" width="100%" alt=""/>
 
